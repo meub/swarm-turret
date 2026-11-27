@@ -1,49 +1,103 @@
 <!DOCTYPE html>
 <html lang="en">
-    <head>
-        <link rel="stylesheet" type="text/css" href="/static/css/styles.css">
-        <meta name="viewport" content="width=device-width, user-scalable=no">
-        <meta charset='UTF-8'>
-        <title>Turret Control</title>
-    </head>
-    <body>
-        <div class="noise"></div>
-        <div class="overlay"></div>
-        <div class="terminal">
-        <h1>Turret <span class="errorcode">Control</span></h1>
-            <p class="output" id="output-desktop">Desktop: Connecting</p>
-            <p class="output" id="output-mobile">Mobile: Connected</p>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0a0c0f">
+    <title>SwarmTurret</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
+            <span>Swarm<b>Turret</b></span>
+        </div>
+        <div class="pills">
+            <span class="pill" id="link-pill"><i class="dot"></i><span id="link-text">Connecting</span></span>
+            <span class="pill" id="shots-pill">Shots <b id="shots-count">0</b></span>
+        </div>
+    </header>
 
-            <p class="output coordinates" id="coords-x"></p>
-            <p class="output coordinates" id="coords-y"></p>
-
-            <div class="desktop-position">
-                <canvas id="canvas"></canvas>
-            </div>
-            <div id="video-section">
-                <div class="video-overlay"><img src="/static/img/crosshair.png" draggable="false"></div>
-                <img id="video-feed" src="/video_feed">
+    <main class="layout">
+        <section class="stage-wrap">
+            <div class="stage" id="stage">
+                <img id="video-feed" src="/video_feed" alt="Turret camera" draggable="false">
                 <canvas id="overlay-canvas"></canvas>
+                <div class="hud" aria-hidden="true">
+                    <span class="corner tl"></span><span class="corner tr"></span>
+                    <span class="corner bl"></span><span class="corner br"></span>
+                    <svg class="reticle" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="22"/>
+                        <path d="M50 18v14M50 68v14M18 50h14M68 50h14"/>
+                        <circle class="pip" cx="50" cy="50" r="1.6"/>
+                    </svg>
+                    <div class="hud-row top">
+                        <span class="chip live"><i></i>Live</span>
+                        <span class="chip" id="mode-chip">Manual</span>
+                    </div>
+                    <div class="hud-row bottom">
+                        <span class="readout">PAN <b id="pan-readout">+0.0°</b> TILT <b id="tilt-readout">+0.0°</b></span>
+                        <span class="readout" id="track-readout"></span>
+                    </div>
+                    <div class="flash"></div>
+                </div>
+                <div class="stage-msg" id="stage-msg">No signal</div>
             </div>
-            <div id="tracking-section">
-                <label class="tracking-toggle">
-                    <input type="checkbox" id="tracking-checkbox">
-                    <span class="tracking-label">Autonomous Tracking</span>
-                </label>
-                <p class="output tracking-status" id="tracking-status">Tracking: OFF</p>
-            </div>
-            <div id="instructions">
-                <p class="output">Press <a href="#1">WASD</a> to aim</p>
-                <p class="output">Press <a href="#2">space</a> to fire</a></p>
-            </div>
-            <div id="joystick-section"></div>
-            <div id="button-section">
-                <div id="button">
-                    <p class="button-text">Fire</p>
+            <div class="killcam">
+                <div class="section-title">Kill cam <span class="hint">frame grabbed on every shot</span></div>
+                <div class="killcam-strip" id="killcam-strip">
+                    <p class="empty">Fire to capture a frame.</p>
                 </div>
             </div>
-        </div>
-        <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-        <script src="/static/js/app.js"></script>
-    </body>
+        </section>
+
+        <aside class="panel">
+            <div class="card">
+                <div class="section-title">Mode</div>
+                <div class="segmented" role="radiogroup">
+                    <button type="button" data-mode="manual" class="active">Manual</button>
+                    <button type="button" data-mode="track">Auto-track</button>
+                </div>
+                <p class="note" id="mode-note">Click the video to aim there.</p>
+            </div>
+
+            <div class="card aim-card">
+                <div class="section-title">Aim <span class="hint" id="fine-hint">Shift = fine</span></div>
+                <div class="aim-pad" id="aim-pad">
+                    <div class="aim-grid"></div>
+                    <div class="aim-target" id="aim-target"></div>
+                    <div class="aim-dot" id="aim-dot"></div>
+                </div>
+                <div class="joystick" id="joystick">
+                    <div class="joystick-base"><div class="joystick-nip" id="joystick-nip"></div></div>
+                    <span class="joystick-label">Drag to aim</span>
+                </div>
+            </div>
+
+            <div class="card fire-card">
+                <button type="button" class="fire-btn" id="fire-btn">
+                    <svg class="cooldown" viewBox="0 0 100 100"><circle id="cooldown-ring" cx="50" cy="50" r="46"/></svg>
+                    <span>Fire</span>
+                </button>
+            </div>
+
+            <div class="card keys">
+                <div class="section-title">Controls</div>
+                <ul>
+                    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows <span>Aim</span></li>
+                    <li><kbd>Shift</kbd> <span>Fine aim</span></li>
+                    <li><kbd>Space</kbd> <span>Fire</span></li>
+                    <li><kbd>C</kbd> <span>Center</span></li>
+                    <li><kbd>T</kbd> <span>Toggle tracking</span></li>
+                    <li>Click video <span>Aim there</span></li>
+                    <li>Gamepad <span id="pad-status">Not connected</span></li>
+                </ul>
+            </div>
+        </aside>
+    </main>
+
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
 </html>

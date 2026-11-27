@@ -103,9 +103,12 @@ class Tracker:
                 det_cy = by + bh * 0.3
                 aim = (det_cx, det_cy)
 
-                # Pixel error from frame center (negated to match inverted servos)
+                # Pixel error from frame center, signed so err * gain moves toward the
+                # target: lower X angle pans right, lower Y angle tilts up. Y used to be
+                # negated like X and ran away from targets (Pi log 2026-11-26: Y climbed
+                # 110 to 143 deg while err_y grew 92 to 185 px; reproduced in dev sim).
                 err_x = -(det_cx - center_x)
-                err_y = -(det_cy - center_y)
+                err_y = det_cy - center_y
 
                 # Apply dead zone
                 if abs(err_x) < TRACKING_DEAD_ZONE:

@@ -4,7 +4,10 @@ import signal
 from flask import Flask, render_template, Response
 from flask_socketio import SocketIO, emit
 
-from config import DEV_MODE, SERVER_HOST, SERVER_PORT
+from config import (
+    DEV_MODE, SERVER_HOST, SERVER_PORT, TELEMETRY_HZ,
+    TRIGGER_FIRE_DURATION, TRIGGER_DEBOUNCE,
+)
 from turret.controller import TurretController
 from camera.capture import Camera
 from camera.virtual import VirtualPanTiltCamera
@@ -54,18 +57,66 @@ def handle_control(message):
             y = data['position'][1]
             turret.set_position(x, y)
     elif 'A' in data:
-        turret.fire()
+        fire()
+
+
+# Shots accepted since boot. Increments can't overlap: the trigger accepts at most
+# one shot per fire cycle.
+shots = 0
+
+
+def fire() -> None:
+    global shots
+    if turret.fire():
+        shots += 1
+        # Every client flashes, counts, and grabs a kill-cam frame; cycle_ms
+        # drives the fire button's cooldown ring
+        socketio.emit('fired', {
+            'shots': shots,
+            'cycle_ms': round((TRIGGER_FIRE_DURATION + TRIGGER_DEBOUNCE) * 1000),
+        }, namespace='/control')
+
+
+@socketio.on('aim_at', namespace='/control')
+def handle_aim_at(message: dict) -> None:
+    """Click-to-aim: {point: [fx, fy]} as 0..1 fractions of the video."""
+    if tracker.is_active():
+        return
+    frame = camera.get_frame()
+    if frame is None:
+        return
+    h, w = frame.shape[:2]
+    fx, fy = message['point']
+    turret.aim_at(min(1.0, max(0.0, fx)), min(1.0, max(0.0, fy)), h / w)
+
+
+@socketio.on('ping_check', namespace='/control')
+def handle_ping_check() -> bool:
+    # The return value goes back as the ack; the client times the round trip
+    return True
+
+
+def telemetry_loop() -> None:
+    """Broadcast where the turret is pointing, so every client's HUD and aim pad
+    follow moves made by the tracker, click-to-aim, or another client."""
+    last = None
+    while True:
+        socketio.sleep(1.0 / TELEMETRY_HZ)
+        snap = turret.telemetry()
+        if snap != last:
+            socketio.emit('turret', snap, namespace='/control')
+            last = snap
 
 
 def status_payload() -> dict:
-    # position lets clients resync their aim state, so the first manual move
-    # after tracking (or after page load) starts from where the turret is
-    return {'active': tracker.is_active(), 'position': list(turret.get_position())}
+    return {'active': tracker.is_active(), 'shots': shots}
 
 
 @socketio.on('connect', namespace='/control')
 def handle_connect(auth=None):
     emit('tracking_status', status_payload())
+    # The broadcast loop only sends changes, so a new client needs the current state
+    emit('turret', turret.telemetry())
 
 
 @socketio.on('tracking', namespace='/control')
@@ -101,6 +152,7 @@ def shutdown(signum, frame):
 if __name__ == '__main__':
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
+    socketio.start_background_task(telemetry_loop)
     socketio.run(app, host=SERVER_HOST, port=SERVER_PORT,
                  debug=DEV_MODE, use_reloader=False,
                  allow_unsafe_werkzeug=True)

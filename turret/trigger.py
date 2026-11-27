@@ -22,12 +22,14 @@ class Trigger:
         if self._kit is not None:
             self._kit.servo[self._pin].angle = TRIGGER_RESET_ANGLE
 
-    def fire(self):
+    def fire(self) -> bool:
+        """Start a fire cycle. False if the previous shot is still cycling."""
         if not self._busy.acquire(blocking=False):
-            return  # previous shot still cycling
+            return False
 
         t = threading.Thread(target=self._fire_sequence, daemon=True)
         t.start()
+        return True
 
     def _fire_sequence(self):
         try:

@@ -1,285 +1,500 @@
-@import "https://fonts.googleapis.com/css?family=Inconsolata";
+/* SwarmTurret: dark HUD theme. Colors and sizes are tokens; components derive from them. */
+:root {
+    --bg: #0a0c0f;
+    --bg-glow: #10202a;
+    --panel: rgba(22, 27, 33, 0.82);
+    --panel-solid: #161b21;
+    --line: rgba(255, 255, 255, 0.07);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --text: #e7edf3;
+    --muted: #8593a3;
+    --accent: #38e1c0;          /* HUD, aim, live state */
+    --accent-dim: rgba(56, 225, 192, 0.16);
+    --fire: #ff5a36;            /* fire button, target box */
+    --fire-glow: rgba(255, 90, 54, 0.45);
+    --warn: #ffb020;
+    --radius: 14px;
+    --radius-sm: 9px;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
 
-html {
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
     min-height: 100%;
+    background: radial-gradient(1200px 600px at 70% -10%, var(--bg-glow), var(--bg) 60%) fixed, var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
 }
 
-body {
-    box-sizing: border-box;
-    height: 100%;
-    background-color: #000000;
-    background-image: radial-gradient(#11581e, #041607);
-    background-repeat: no-repeat;
-    background-size: cover;
-    font-family: "Inconsolata", Helvetica, sans-serif;
-    font-size: 1.5rem;
-    color: rgba(128, 255, 128, 0.8);
-    text-shadow: 0 0 1ex rgba(51, 255, 51, 1), 0 0 2px rgba(255, 255, 255, 0.8);
-    text-align:center;
-    margin:  0px auto;
+button { font: inherit; color: inherit; }
+
+/* --- Top bar --- */
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 16px 20px;
 }
 
-.noise {
-    pointer-events: none;
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    background-repeat: no-repeat;
-    background-size: cover;
-    z-index: -1;
-    opacity: 0.02;
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    letter-spacing: 0.02em;
+}
+.brand b { color: var(--accent); font-weight: 650; }
+.brand-mark {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.6;
 }
 
-.overlay {
-    pointer-events: none;
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    background-size: auto 4px;
-    z-index: 1;
-    display:none;
-}
-
-.overlay::before {
-    content: "";
-    pointer-events: none;
-    position: absolute;
-    display: block;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 100%;
-    height: 100%;
-    background-image: linear-gradient(
-        0deg,
-        transparent 0%,
-        rgba(32, 128, 32, 0.2) 2%,
-        rgba(32, 128, 32, 0.8) 3%,
-        rgba(32, 128, 32, 0.2) 3%,
-        transparent 100%
-    );
-    background-repeat: no-repeat;
-}
-
-.video-overlay {
-    height:80px;
-    width: 80px;
-    position: absolute;
-    top: 50%; left: 50%;
-    transform: translate(-50%,-50%);
-}
-
-.video-overlay img {
-    max-width: 100%;
-    width: 100%;
-    max-height: 100%;
-    display: block;
-}
-#video-section {
-  width: 800px;
-  height: auto;
-  vertical-align: middle;
-  text-align: center;
-  position: relative;
-  /* Gap lives on the section, not the img, so the section's center is the video's
-     center and the crosshair (centered at 50%) sits on the true aim point */
-  margin: 20px auto 0;
-}
-
-#video-section img {
-    display: block; /* no inline descender gap under the video */
-    width:100%;
-}
-
-/* Detection overlay; app.js positions and sizes it over #video-feed */
-#overlay-canvas {
-    position: absolute;
-    pointer-events: none;
-    border: none; /* the global canvas rule adds a red border */
-}
-
-#video {
-    width: 800px;
-    height: 500px;
-}
-
-.desktop-position {
-    display:block;
-    position: absolute;
-    top: 10px;
-    left: 10px;
-}
-
-canvas {
-    border:1px solid rgb(255, 0, 0);
-}
-
-.terminal {
-    box-sizing: inherit;
-    height: 100%;
-    width: 1000px;
-    max-width: 100%;
-    padding: 2rem;
-    text-transform: uppercase;
-    margin: 0px auto;
-    text-align:center;
-}
-
-.output {
-    color: rgba(128, 255, 128, 0.8);
-    text-shadow: 0 0 1px rgba(51, 255, 51, 0.4),
-        0 0 2px rgba(255, 255, 255, 0.8);
-}
-
-.output::before {
-    content: "> ";
-}
-
-.coordinates {
-    padding: 0rem;
-    font-size: 1rem;
-}
-
-#output-mobile {
-    display: none;
-}
-#button-section {
-    display: none;
-}
-.button-text {
-    color: rgba(128, 255, 128, 0.8);
-    text-shadow: 0 0 1px rgba(51, 255, 51, 0.4),
-        0 0 2px rgba(255, 255, 255, 0.8);
-    font-size: 40px;
-    margin:  0;
-    padding:  14px 0;
-
-}
-
-a {
-    color: #fff;
-    text-decoration: none;
-}
-
-a::before {
-    content: "[";
-}
-
-a::after {
-    content: "]";
-}
-
-.errorcode {
-    color: white;
-}
-
-/* --- Tracking toggle --- */
-#tracking-section {
-    margin: 10px auto;
-}
-
-.tracking-toggle {
-    cursor: pointer;
+.pills { display: flex; gap: 8px; }
+.pill {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-size: 1rem;
+    gap: 7px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.pill b { color: var(--text); font-weight: 600; }
+.pill .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+}
+.pill.ok .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.pill.bad .dot { background: var(--fire); }
+
+/* --- Layout --- */
+.layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 20px;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 20px 24px;
+    align-items: start;
+}
+
+.card, .killcam {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+    backdrop-filter: blur(10px);
+}
+
+.panel { display: flex; flex-direction: column; gap: 14px; }
+
+.section-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 }
+.hint { font-weight: 400; letter-spacing: 0; text-transform: none; opacity: 0.8; }
+.note { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
 
-.tracking-toggle input[type="checkbox"] {
-    appearance: none;
-    -webkit-appearance: none;
-    width: 18px;
-    height: 18px;
-    border: 2px solid rgba(128, 255, 128, 0.6);
-    background: transparent;
-    cursor: pointer;
+/* --- Video stage --- */
+.stage {
     position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: #000;
+    aspect-ratio: 4 / 3;
+    cursor: crosshair;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.stage.tracking { cursor: default; }
+
+#video-feed {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
-.tracking-toggle input[type="checkbox"]:checked {
-    background: rgba(51, 255, 51, 0.4);
-    border-color: rgba(51, 255, 51, 1);
-    box-shadow: 0 0 6px rgba(51, 255, 51, 0.6);
+#overlay-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
-.tracking-toggle input[type="checkbox"]:checked::after {
+.stage-msg {
+    position: absolute;
+    inset: 0;
+    display: none;
+    place-items: center;
+    color: var(--muted);
+    font-family: var(--mono);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    background: repeating-linear-gradient(0deg, #0c0f12 0 2px, #0a0c0f 2px 4px);
+}
+.stage.no-signal .stage-msg { display: grid; }
+
+/* HUD */
+.hud {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    color: var(--accent);
+    font-family: var(--mono);
+}
+
+.corner {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--accent);
+    opacity: 0.7;
+}
+.corner.tl { top: 12px; left: 12px; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
+.corner.tr { top: 12px; right: 12px; border-left: 0; border-bottom: 0; border-top-right-radius: 6px; }
+.corner.bl { bottom: 12px; left: 12px; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
+.corner.br { bottom: 12px; right: 12px; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
+
+.reticle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 13%;
+    min-width: 56px;
+    transform: translate(-50%, -50%);
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.6;
+    filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8));
+    transition: stroke 0.15s;
+}
+.reticle .pip { fill: var(--accent); stroke: none; }
+.stage.locked .reticle { stroke: var(--fire); }
+.stage.locked .reticle .pip { fill: var(--fire); }
+
+.hud-row {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+.hud-row.top { top: 16px; }
+.hud-row.bottom { bottom: 16px; align-items: flex-end; }
+
+.chip, .readout {
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.55);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.readout b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.readout:empty { display: none; }
+.chip.live { color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+.chip.live i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fire);
+    animation: blink 1.6s infinite;
+}
+.stage.tracking #mode-chip { color: var(--warn); }
+
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* Fire feedback */
+.flash {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 220, 180, 0.55), rgba(255, 90, 54, 0.15) 35%, transparent 65%);
+}
+.stage.firing .flash { animation: flash 0.35s ease-out; }
+.stage.firing { animation: kick 0.25s ease-out; }
+@keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes kick {
+    20% { transform: translate(0, 3px) scale(1.004); }
+    60% { transform: translate(0, -1px); }
+}
+
+/* Click-to-aim ripple */
+.ping {
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: ping 0.6s ease-out forwards;
+}
+@keyframes ping {
+    from { transform: scale(0.3); opacity: 1; }
+    to { transform: scale(1.4); opacity: 0; }
+}
+
+/* --- Kill cam --- */
+.killcam { margin-top: 14px; }
+.killcam-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+}
+.killcam-strip .empty { margin: 6px 0; color: var(--muted); font-size: 13px; }
+.shot {
+    position: relative;
+    flex: 0 0 auto;
+    width: 132px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: #000;
+    cursor: pointer;
+    animation: pop 0.3s ease-out;
+}
+.shot img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.shot span {
+    position: absolute;
+    left: 6px;
+    bottom: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.65);
+    font-family: var(--mono);
+    font-size: 11px;
+}
+.shot:hover { border-color: var(--fire); }
+@keyframes pop { from { transform: scale(0.85); opacity: 0; } }
+
+/* --- Mode switch --- */
+.segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    border-radius: 11px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--line);
+}
+.segmented button {
+    padding: 9px 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+.segmented button.active { background: var(--panel-solid); color: var(--text); box-shadow: 0 1px 0 var(--line-strong) inset; }
+.segmented button[data-mode="track"].active { color: var(--warn); }
+
+/* --- Aim pad (desktop) --- */
+.aim-pad {
+    position: relative;
+    aspect-ratio: 1;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.3);
+    cursor: crosshair;
+    touch-action: none;
+    overflow: hidden;
+}
+.aim-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(var(--line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 12.5% 12.5%;
+    background-position: center;
+}
+.aim-grid::after {
     content: "";
     position: absolute;
-    top: 1px;
-    left: 5px;
-    width: 4px;
-    height: 9px;
-    border: solid rgba(128, 255, 128, 1);
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
+    inset: 0;
+    background:
+        linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat,
+        linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 1px no-repeat;
+}
+.aim-dot, .aim-target {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+.aim-dot {
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-dim), 0 0 14px var(--accent);
+}
+.aim-target {
+    width: 22px;
+    height: 22px;
+    border: 1.5px dashed var(--muted);
 }
 
-.tracking-status {
-    font-size: 0.9rem;
-    margin: 4px 0;
+/* --- Joystick (touch) --- */
+.joystick {
+    display: none;
+    position: relative;
+    height: 190px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.3);
+    touch-action: none;
+    place-items: center;
+}
+.joystick-base {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line-strong);
+    background: radial-gradient(circle, var(--accent-dim), transparent 70%);
+}
+.joystick-nip {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin: -26px 0 0 -26px;
+    border-radius: 50%;
+    background: var(--panel-solid);
+    border: 2px solid var(--accent);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+.joystick.active .joystick-nip { background: var(--accent); }
+.joystick-label {
+    position: absolute;
+    bottom: 8px;
+    color: var(--muted);
+    font-size: 12px;
 }
 
+/* --- Fire button --- */
+.fire-card { display: grid; place-items: center; padding: 18px; }
+.fire-btn {
+    position: relative;
+    width: 132px;
+    height: 132px;
+    border: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff8a63, var(--fire) 55%, #c23516);
+    box-shadow: 0 10px 30px var(--fire-glow), inset 0 -6px 12px rgba(0, 0, 0, 0.25);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 750;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    touch-action: none;
+    transition: transform 0.08s, filter 0.2s;
+}
+.fire-btn:active, .fire-btn.pressed { transform: scale(0.95); }
+.fire-btn.cooling { filter: saturate(0.4) brightness(0.8); }
+.fire-btn span { position: relative; }
+.cooldown {
+    position: absolute;
+    inset: -8px;
+    width: calc(100% + 16px);
+    height: calc(100% + 16px);
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: var(--fire);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 289;
+    stroke-dashoffset: 289;
+}
 
-@media (max-width: 770px) {
+/* --- Key help --- */
+.keys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 13px; color: var(--muted); }
+.keys li { display: flex; align-items: center; gap: 4px; }
+.keys li span { margin-left: auto; color: var(--text); }
+kbd {
+    min-width: 22px;
+    padding: 2px 6px;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--panel-solid);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    text-align: center;
+}
 
-    h1 {
-        font-size:  1.5em;
-        margin:  10px 0;
-    }
-    #coords-x,#coords-y {
-        display:none;
-    }
-    #instructions {
-        display: none;
-    }
-    .terminal {
-        padding: 0.5rem;
-    }
-    #output-desktop {
-        display: none;
-    }
-    #output-mobile {
-        display:  block;
-        padding:  0;
-        margin:  10px 0;
-    }
-    #video-section {
-      width: 100%;
-      padding: 0px;
-      margin: 0 auto;
-    }
-    .video-overlay {
-        height:50px;
-        width: 50px;
-        position: absolute;
-        top: 50%; left: 50%;
-        transform: translate(-50%,-50%);
-    }
-    #video-section img {
-        margin-top:0px;
-        height: 230px;
-    }
+/* --- Narrow screens: video on top, controls below --- */
+@media (max-width: 860px) {
+    .topbar { padding: 12px 16px; }
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 16px 16px; }
+    .panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+    .panel > .card:first-child, .keys { grid-column: 1 / -1; }
+    .killcam { order: 2; }
+    .hud-row { left: 40px; right: 40px; }
+    .fire-btn { width: 112px; height: 112px; }
+}
 
-    #joystick-section {
-      width: 100%;
-      height: 220px;
-      padding: 0px;
-      margin-top: 5px;
-      background:  #ccc;
-    }
-    #button-section {
-      width: 100%;
-      height: 80px;
-      padding: 0px;
-      margin-top: 10px;
-      background:  #444;
-      display:  block;
-    }
-    .desktop-position {
-        display:none;
-    }
+/* Touch devices: joystick instead of the aim pad, no keyboard help */
+@media (pointer: coarse) {
+    .aim-pad, #fine-hint, .keys { display: none; }
+    .joystick { display: grid; }
+}
 
+@media (max-width: 860px) and (pointer: coarse) {
+    .stage-wrap { display: contents; }
+    .stage { order: 0; }
+    .panel { order: 1; }
+    .killcam { order: 2; margin-top: 0; }
+}
+
+@media (max-width: 420px) {
+    .brand span { font-size: 16px; }
+    #shots-pill { display: none; }
+    .hud-row { left: 12px; right: 12px; font-size: 11px; }
+    .hud-row.top { top: 44px; }
+    .hud-row.bottom { bottom: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .stage.firing, .chip.live i, .shot { animation: none; }
 }

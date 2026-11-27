@@ -71,27 +71,37 @@ The `keyboard-control.py` script makes it easy to test servo movement from a USB
 
 ## Controls
 
+The page shows the camera with a HUD (pan/tilt readout, tracking state, detection boxes while tracking) and works on desktop and phones.
+
 **Desktop:**
-- **WASD** — Aim turret (velocity-based with friction)
-- **Space** — Fire
+- **WASD / arrows**: aim (hold **Shift** for fine aim)
+- **Click the video**: turn to center that spot
+- **Aim pad**: click or drag to point the turret directly
+- **Space**: fire. **C**: center. **T**: toggle tracking
 
 **Mobile:**
-- **Joystick** — Aim turret (touch-based)
-- **Fire button** — Fire
+- **Joystick**: aim. Thumb offset sets speed; let go and it holds position
+- **Tap the video**: turn to center that spot
+- **Fire button**: works while steering with the other thumb
+
+**Gamepad** (any browser-supported controller): left stick aims, A or right trigger fires, LB fine aim, B centers, Y toggles tracking.
+
+Every shot flashes the HUD, counts toward the shared shot counter, and adds a gun-camera frame to the **kill cam** strip (click one to download it).
 
 **Autonomous Tracking:**
-- Toggle via the checkbox in the UI
+- Switch the mode to **Auto-track** (or press **T**)
 - Uses HOG person detection to track the largest detected target
 - When no target is found, the turret scans back and forth looking for targets
-- While tracking, detections are outlined on the video: the chosen target in red, with a line from the crosshair to the aim point, plus the tracker state (locked, searching, scanning) and detection time
+- While tracking, detections are bracketed on the video: the chosen target in red, with a dashed line from the reticle to the aim point, plus the tracker state (locked, searching, scanning) and detection time
 - Manual aiming is disabled while tracking is active (fire still works)
 
 ## Configuration
 
 All settings are in `config.py`:
 - Servo pins, angle ranges, and inversion flags
+- Servo motion smoothing (max speed, acceleration)
 - Trigger timing (fire duration, debounce)
-- Camera settings (resolution, FPS, JPEG quality, stream FPS cap)
+- Camera settings (resolution, FPS, JPEG quality, stream FPS cap, field of view for click-to-aim)
 - Tracking parameters (P-gain, dead zone, detection FPS, confidence threshold)
 - Scan/patrol settings (speed, Y angle)
 - Server host/port
@@ -100,9 +110,9 @@ All settings are in `config.py`:
 ## Status
 
 **Working:**
-- Manual control (WASD desktop, joystick mobile)
+- Manual control (keyboard, click-to-aim, aim pad, touch joystick, gamepad)
 - Video streaming (MJPEG, configurable quality/FPS)
-- Firing mechanism
+- Firing mechanism, shot counter, kill cam
 - Autonomous tracking (detects and follows people)
 - Scan/patrol mode (sweeps when no target)
 - Dev mode for off-Pi development
@@ -113,4 +123,3 @@ All settings are in `config.py`:
 - Occasional false positives (furniture/objects mistaken for people)
 - Y-axis can oscillate when detection bounding boxes are inconsistent between frames
 - A more robust detector (MobileNet SSD, MediaPipe) would improve tracking reliability
-

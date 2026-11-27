@@ -17,6 +17,13 @@ SERVO_Y_MIN_ANGLE = 0
 SERVO_Y_MAX_ANGLE = 180
 SERVO_Y_INVERTED = True
 
+# --- Servo motion (smoothing) ---
+# Every aim command sets a target; a motion loop eases the servos there. Lower
+# SERVO_ACCEL for less barrel shake on starts and stops, at the cost of snappiness.
+SERVO_MAX_SPEED = 150          # deg/s
+SERVO_ACCEL = 600              # deg/s^2
+SERVO_MOTION_HZ = 50           # matches the PCA9685's 50 Hz pulse rate; faster writes do nothing
+
 # --- Trigger timing ---
 TRIGGER_FIRE_DURATION = 0.3    # seconds servo held at fire angle
 TRIGGER_FIRE_ANGLE = 100
@@ -50,3 +57,4 @@ SCAN_Y_ANGLE = 110             # fixed Y angle during scan
 SERVER_HOST = "0.0.0.0"
 # Override with SWARM_PORT for dev on macOS, where AirPlay Receiver holds port 5000
 SERVER_PORT = int(os.environ.get("SWARM_PORT", "5000"))
+TELEMETRY_HZ = 15              # turret position broadcasts to the UI (only sent when it changes)
