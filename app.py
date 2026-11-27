@@ -1,5 +1,5 @@
+import os
 import signal
-import sys
 
 from flask import Flask, render_template, Response
 from flask_socketio import SocketIO, emit
@@ -90,7 +90,12 @@ def shutdown(signum, frame):
     print(f"[Server] Signal {signum}, releasing turret")
     tracker.stop()
     turret.release()
-    sys.exit(0)
+    print("[Server] Turret released")
+    # Not sys.exit: interpreter teardown kills the daemon camera thread while it is
+    # blocked inside OpenCV's C++ cap.read(), and glibc aborts with "FATAL: exception
+    # not rethrown" (seen on the Pi 2026-11-26, unit marked failed). Hardware is
+    # already released, so skip teardown.
+    os._exit(0)
 
 
 if __name__ == '__main__':
