@@ -13,6 +13,7 @@ var ADOPT_AFTER_MS = 400;    // after this long without local input, follow the 
 var PING_INTERVAL_MS = 2000;
 var KILLCAM_MAX = 12;
 var KILLCAM_DELAY_MS = 120;  // grab the frame just after the trigger pulls
+var GAMEPAD_PRESS_MS = 90;   // how long the on-screen button stays down for a gamepad shot
 
 var BOX_COLOR = 'rgba(56, 225, 192, 0.8)';
 var TARGET_COLOR = '#ff5a36';
@@ -207,15 +208,97 @@ function fire() {
     socket.volatile.emit('control', { data: { A: 1 } });
 }
 
+// One press/release path for mouse, touch, Space and gamepad, so the button
+// sinks, clicks and buzzes the same way whatever fired it
+function pressFire() {
+    if (fireBtn.classList.contains('pressed')) return;
+    fireBtn.classList.add('pressed');
+    if (fireBtn.classList.contains('cooling')) {
+        // The trigger is still cycling and will drop this press: say so
+        restartAnimation(fireBtn, 'dud');
+        playClick('dud');
+        buzz(8);
+    } else {
+        playClick('down');
+        buzz(14);
+    }
+    fire();
+}
+
+function releaseFire() {
+    if (!fireBtn.classList.contains('pressed')) return;
+    fireBtn.classList.remove('pressed');
+    playClick('up');
+}
+
 fireBtn.addEventListener('pointerdown', function (e) {
     e.preventDefault();
-    fireBtn.classList.add('pressed');
-    fire();
+    fireBtn.setPointerCapture(e.pointerId);  // release fires even if the finger slides off
+    pressFire();
 });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
-    fireBtn.addEventListener(ev, function () { fireBtn.classList.remove('pressed'); });
-});
+fireBtn.addEventListener('pointerup', releaseFire);
+fireBtn.addEventListener('pointercancel', releaseFire);
 fireBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+function buzz(ms) {
+    if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(ms);
+}
+
+// --- Button sound (synthesized; no audio files) ---
+var soundToggle = $('sound-toggle');
+var soundOn = true;
+try { soundOn = localStorage.getItem('swarm-sound') !== 'off'; } catch (e) { /* storage blocked */ }
+soundToggle.setAttribute('aria-pressed', String(soundOn));
+soundToggle.addEventListener('click', function () {
+    soundOn = !soundOn;
+    soundToggle.setAttribute('aria-pressed', String(soundOn));
+    try { localStorage.setItem('swarm-sound', soundOn ? 'on' : 'off'); } catch (e) { /* storage blocked */ }
+});
+
+var audio = null;
+function playClick(kind) {
+    if (!soundOn) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audio) {
+        try { audio = new AC(); } catch (e) { return; }
+    }
+    if (audio.state === 'suspended') audio.resume();
+    var t = audio.currentTime;
+    // kind: [noise filter Hz, noise gain, thump start Hz, thump gain, length s]
+    var p = {
+        down: [2400, 0.5, 150, 0.9, 0.09],   // heavy clack as the cap bottoms out
+        up:   [4200, 0.18, 0, 0, 0.03],      // light tick on the way back up
+        dud:  [700, 0.25, 90, 0.5, 0.07],    // dull thud: pressed during cooldown
+    }[kind];
+
+    var len = Math.ceil(audio.sampleRate * p[4]);
+    var buf = audio.createBuffer(1, len, audio.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
+    var noise = audio.createBufferSource();
+    noise.buffer = buf;
+    var bp = audio.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = p[0];
+    bp.Q.value = 1.2;
+    var ng = audio.createGain();
+    ng.gain.value = p[1];
+    noise.connect(bp).connect(ng).connect(audio.destination);
+    noise.start(t);
+
+    if (p[2]) {
+        var osc = audio.createOscillator();
+        var og = audio.createGain();
+        osc.frequency.setValueAtTime(p[2], t);
+        osc.frequency.exponentialRampToValueAtTime(p[2] * 0.4, t + p[4]);
+        og.gain.setValueAtTime(p[3], t);
+        og.gain.exponentialRampToValueAtTime(0.001, t + p[4]);
+        osc.connect(og).connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + p[4]);
+    }
+}
 
 function restartAnimation(el, cls) {
     el.classList.remove(cls);
@@ -226,7 +309,8 @@ function restartAnimation(el, cls) {
 socket.on('fired', function (f) {
     $('shots-count').textContent = f.shots;
     restartAnimation(stage, 'firing');
-    if (navigator.vibrate) navigator.vibrate(40);
+    restartAnimation(fireBtn, 'lit');
+    buzz(40);
 
     // Cooldown ring: the trigger ignores presses until its cycle finishes
     fireBtn.classList.add('cooling');
@@ -381,12 +465,15 @@ window.addEventListener('keydown', function (e) {
     keys[e.code] = true;  // all keys, so Shift registers for fine aim
     if (KEY_DIRS[e.code]) e.preventDefault();
     if (e.repeat) return;
-    if (e.code === 'Space') { fire(); e.preventDefault(); }
+    if (e.code === 'Space') { pressFire(); e.preventDefault(); }
     if (e.code === 'KeyC') centerAim();
     if (e.code === 'KeyT') setTracking(!tracking);
 });
-window.addEventListener('keyup', function (e) { keys[e.code] = false; });
-window.addEventListener('blur', function () { keys = {}; });
+window.addEventListener('keyup', function (e) {
+    keys[e.code] = false;
+    if (e.code === 'Space') releaseFire();
+});
+window.addEventListener('blur', function () { keys = {}; releaseFire(); });
 
 function centerAim() {
     if (tracking) return;
@@ -415,7 +502,10 @@ function readGamepad() {
             return p && !was;
         };
         var a = edge(0), rt = edge(7);          // read both so each edge state updates
-        if (a || rt) fire();                    // A / right trigger
+        if (a || rt) {                          // A / right trigger
+            pressFire();
+            setTimeout(releaseFire, GAMEPAD_PRESS_MS);
+        }
         if (edge(3)) setTracking(!tracking);    // Y
         if (edge(1)) centerAim();               // B
         var x = gp.axes[0] || 0, y = -(gp.axes[1] || 0);

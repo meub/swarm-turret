@@ -86,7 +86,7 @@ The page shows the camera with a HUD (pan/tilt readout, tracking state, detectio
 
 **Gamepad** (any browser-supported controller): left stick aims, A or right trigger fires, LB fine aim, B centers, Y toggles tracking.
 
-Every shot flashes the HUD, counts toward the shared shot counter, and adds a gun-camera frame to the **kill cam** strip (click one to download it).
+The fire button clicks when pressed (mute it with the speaker icon), buzzes on phones that support vibration, and gives a dull thud if pressed while the trigger is still recovering from the last shot. Every shot flashes the HUD, counts toward the shared shot counter, and adds a gun-camera frame to the **kill cam** strip (click one to download it).
 
 **Autonomous Tracking:**
 - Switch the mode to **Auto-track** (or press **T**)

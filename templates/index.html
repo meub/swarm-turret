@@ -76,10 +76,15 @@
             </div>
 
             <div class="card fire-card">
-                <button type="button" class="fire-btn" id="fire-btn">
-                    <svg class="cooldown" viewBox="0 0 100 100"><circle id="cooldown-ring" cx="50" cy="50" r="46"/></svg>
-                    <span>Fire</span>
+                <button type="button" class="sound-toggle" id="sound-toggle" aria-label="Button sound" aria-pressed="true" title="Button sound">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg>
                 </button>
+                <div class="fire-housing">
+                    <svg class="cooldown" viewBox="0 0 100 100" aria-hidden="true"><circle class="cooldown-track" cx="50" cy="50" r="46"/><circle id="cooldown-ring" cx="50" cy="50" r="46"/></svg>
+                    <button type="button" class="fire-btn" id="fire-btn" aria-label="Fire">
+                        <span class="fire-cap"><span class="fire-label">Fire</span></span>
+                    </button>
+                </div>
             </div>
 
             <div class="card keys">

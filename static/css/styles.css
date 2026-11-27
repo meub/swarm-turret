@@ -410,41 +410,176 @@ button { font: inherit; color: inherit; }
     font-size: 12px;
 }
 
-/* --- Fire button --- */
-.fire-card { display: grid; place-items: center; padding: 18px; }
+/* --- Fire button: arcade-style cap in a metal bezel ---
+   The cap is raised by --fire-travel; its solid offset box-shadow draws the red
+   side wall underneath, so pressing (moving the cap down and shrinking that
+   shadow) reads as the button sinking into the housing. */
+.fire-card {
+    --fire-travel: 9px;
+    --fire-size: 112px;
+    --fire-wall: #8e230c;
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 22px 18px;
+}
+
+.fire-housing {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: calc(var(--fire-size) + 44px);
+    height: calc(var(--fire-size) + 44px);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, #434b56, #1c2027 58%, #0e1115);
+    box-shadow:
+        0 14px 26px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.6);
+}
+/* The well the cap sits in */
+.fire-housing::before {
+    content: "";
+    position: absolute;
+    width: calc(var(--fire-size) + 14px);
+    height: calc(var(--fire-size) + 14px);
+    border-radius: 50%;
+    background: #07090b;
+    box-shadow: inset 0 5px 12px rgba(0, 0, 0, 0.95), 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
 .fire-btn {
     position: relative;
-    width: 132px;
-    height: 132px;
+    width: var(--fire-size);
+    height: var(--fire-size);
+    padding: 0;
     border: 0;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #ff8a63, var(--fire) 55%, #c23516);
-    box-shadow: 0 10px 30px var(--fire-glow), inset 0 -6px 12px rgba(0, 0, 0, 0.25);
-    color: #fff;
-    font-size: 20px;
-    font-weight: 750;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    background: transparent;
     cursor: pointer;
     touch-action: none;
-    transition: transform 0.08s, filter 0.2s;
+    -webkit-user-select: none;
+    user-select: none;
 }
-.fire-btn:active, .fire-btn.pressed { transform: scale(0.95); }
-.fire-btn.cooling { filter: saturate(0.4) brightness(0.8); }
-.fire-btn span { position: relative; }
+.fire-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 10px; }
+
+.fire-cap {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 28%, #ffa27c 0%, #ff6a44 38%, #e8461f 68%, #c2340f 100%);
+    box-shadow:
+        0 var(--fire-travel) 0 0 var(--fire-wall),
+        0 calc(var(--fire-travel) + 6px) 14px rgba(0, 0, 0, 0.6),
+        inset 0 -6px 10px rgba(110, 20, 0, 0.35),
+        inset 0 2px 2px rgba(255, 255, 255, 0.45);
+    transform: translateY(calc(var(--fire-travel) * -1));
+    /* Release springs back with a small overshoot */
+    transition: transform 0.24s cubic-bezier(0.3, 1.9, 0.45, 1), box-shadow 0.24s cubic-bezier(0.3, 1.9, 0.45, 1), filter 0.25s;
+}
+/* Gloss highlight */
+.fire-cap::before {
+    content: "";
+    position: absolute;
+    top: 7%;
+    left: 20%;
+    right: 20%;
+    height: 34%;
+    border-radius: 50%;
+    background: linear-gradient(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+/* Shallow dish in the face */
+.fire-cap::after {
+    content: "";
+    position: absolute;
+    inset: 15%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 75%, rgba(255, 255, 255, 0.14), rgba(120, 20, 0, 0.12));
+    box-shadow: inset 0 3px 5px rgba(100, 15, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.3);
+    pointer-events: none;
+}
+.fire-label {
+    position: relative;
+    z-index: 1;
+    color: #fff;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-shadow: 0 -1px 0 rgba(120, 20, 0, 0.6), 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+.fire-btn.pressed .fire-cap {
+    transform: translateY(-1px);
+    box-shadow:
+        0 1px 0 0 var(--fire-wall),
+        0 3px 5px rgba(0, 0, 0, 0.6),
+        inset 0 -3px 8px rgba(110, 20, 0, 0.45),
+        inset 0 3px 6px rgba(80, 10, 0, 0.35);
+    filter: brightness(0.92);
+    transition: transform 0.045s ease-out, box-shadow 0.045s ease-out, filter 0.045s;
+}
+
+/* Shot accepted: the cap lights up */
+.fire-btn.lit .fire-cap { animation: cap-flash 0.35s ease-out; }
+@keyframes cap-flash {
+    0% { filter: brightness(1.6) saturate(1.2); }
+    100% { filter: none; }
+}
+.fire-housing:has(.lit) { animation: housing-glow 0.45s ease-out; }
+@keyframes housing-glow {
+    0% { box-shadow: 0 14px 26px rgba(0, 0, 0, 0.55), 0 0 36px 6px var(--fire-glow), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+}
+
+/* Recovering: dimmer cap; a press now gets a dull "dud" wobble */
+.fire-btn.cooling .fire-cap { filter: saturate(0.55) brightness(0.75); }
+.fire-btn.dud { animation: dud 0.22s ease-out; }
+@keyframes dud {
+    25% { transform: translateX(-3px); }
+    55% { transform: translateX(3px); }
+    80% { transform: translateX(-1px); }
+}
+
 .cooldown {
     position: absolute;
-    inset: -8px;
-    width: calc(100% + 16px);
-    height: calc(100% + 16px);
+    inset: 0;
+    width: 100%;
+    height: 100%;
     transform: rotate(-90deg);
     fill: none;
+    stroke-width: 2.5;
+    pointer-events: none;
+}
+.cooldown-track { stroke: rgba(255, 255, 255, 0.06); }
+#cooldown-ring {
     stroke: var(--fire);
-    stroke-width: 3;
     stroke-linecap: round;
     stroke-dasharray: 289;
     stroke-dashoffset: 289;
+    filter: drop-shadow(0 0 3px var(--fire-glow));
 }
+
+.sound-toggle {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 30px;
+    height: 30px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.sound-toggle svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sound-toggle .spk { fill: currentColor; }
+.sound-toggle .off, .sound-toggle[aria-pressed="false"] .on { display: none; }
+.sound-toggle[aria-pressed="false"] .off { display: inline; }
+.sound-toggle:hover { color: var(--text); }
 
 /* --- Key help --- */
 .keys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 13px; color: var(--muted); }
@@ -471,7 +606,7 @@ kbd {
     .panel > .card:first-child, .keys { grid-column: 1 / -1; }
     .killcam { order: 2; }
     .hud-row { left: 40px; right: 40px; }
-    .fire-btn { width: 112px; height: 112px; }
+    .fire-card { --fire-size: 100px; --fire-travel: 8px; padding: 18px 14px; }
 }
 
 /* Touch devices: joystick instead of the aim pad, no keyboard help */
@@ -496,5 +631,5 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .stage.firing, .chip.live i, .shot { animation: none; }
+    .stage.firing, .chip.live i, .shot, .fire-btn.dud, .fire-housing { animation: none; }
 }
