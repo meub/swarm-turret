@@ -42,7 +42,11 @@ You can develop and test the UI, video streaming, and tracking logic on your lap
 
     SWARM_DEV=1 python app.py
 
-This stubs out servo hardware (logs to console instead) and uses your laptop webcam. Open `http://localhost:5000` in your browser.
+This stubs out servo hardware (logs to console instead) and uses your laptop webcam. Open `http://localhost:5000` in your browser. On macOS, AirPlay Receiver holds port 5000, so pick another one:
+
+    SWARM_DEV=1 SWARM_PORT=5055 python app.py
+
+Since a laptop webcam can't move, dev mode simulates pan and tilt: the video shows a window cropped from the webcam frame, and aiming (WASD, joystick, or tracking) slides that window around. Tracking can follow you in front of the laptop the same way it would on the turret.
 
 ## Deployment (Pi)
 
@@ -79,6 +83,7 @@ The `keyboard-control.py` script makes it easy to test servo movement from a USB
 - Toggle via the checkbox in the UI
 - Uses HOG person detection to track the largest detected target
 - When no target is found, the turret scans back and forth looking for targets
+- While tracking, detections are outlined on the video: the chosen target in red, with a line from the crosshair to the aim point, plus the tracker state (locked, searching, scanning) and detection time
 - Manual aiming is disabled while tracking is active (fire still works)
 
 ## Configuration

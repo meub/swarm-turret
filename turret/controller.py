@@ -43,5 +43,15 @@ class TurretController:
         """Return current (x_angle, y_angle)."""
         return self.servo_x.get_angle(), self.servo_y.get_angle()
 
+    def get_position(self) -> tuple[float, float]:
+        """Return current position as websocket -1..1 input (inverse of set_position)."""
+        return self.servo_x.get_input(), self.servo_y.get_input()
+
     def fire(self):
         self.trigger.fire()
+
+    def release(self) -> None:
+        """Make the turret safe for shutdown: finish any shot, then cut all pulses."""
+        self.trigger.release()
+        self.servo_x.release()
+        self.servo_y.release()

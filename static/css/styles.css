@@ -75,7 +75,6 @@ body {
     width: 100%;
     max-height: 100%;
     display: block;
-    margin-top:20px;
 }
 #video-section {
   width: 800px;
@@ -83,12 +82,21 @@ body {
   vertical-align: middle;
   text-align: center;
   position: relative;
-  margin: 0px auto
+  /* Gap lives on the section, not the img, so the section's center is the video's
+     center and the crosshair (centered at 50%) sits on the true aim point */
+  margin: 20px auto 0;
 }
 
 #video-section img {
-    margin-top:20px;
+    display: block; /* no inline descender gap under the video */
     width:100%;
+}
+
+/* Detection overlay; app.js positions and sizes it over #video-feed */
+#overlay-canvas {
+    position: absolute;
+    pointer-events: none;
+    border: none; /* the global canvas rule adds a red border */
 }
 
 #video {
@@ -241,6 +249,7 @@ a::after {
     #video-section {
       width: 100%;
       padding: 0px;
+      margin: 0 auto;
     }
     .video-overlay {
         height:50px;

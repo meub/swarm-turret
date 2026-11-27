@@ -21,7 +21,7 @@ SERVO_Y_INVERTED = True
 TRIGGER_FIRE_DURATION = 0.3    # seconds servo held at fire angle
 TRIGGER_FIRE_ANGLE = 100
 TRIGGER_RESET_ANGLE = 0
-TRIGGER_DEBOUNCE = 0.2         # minimum seconds between fires
+TRIGGER_DEBOUNCE = 0.2         # seconds after reset before the next fire is accepted
 
 # --- Camera ---
 CAMERA_INDEX = 0
@@ -30,6 +30,10 @@ CAMERA_HEIGHT = 480
 CAMERA_FPS = 30
 JPEG_QUALITY = 70
 STREAM_FPS_CAP = 20
+CAMERA_HFOV_DEG = 60           # approx. horizontal field of view; sets px-per-degree for the dev-mode virtual view
+
+# --- Dev mode virtual pan/tilt ---
+VIRTUAL_VIEW_FRACTION = 0.5    # moving view size as a fraction of the webcam frame (rest is travel room)
 
 # --- Tracking ---
 TRACKING_P_GAIN = 0.03
@@ -44,4 +48,5 @@ SCAN_Y_ANGLE = 110             # fixed Y angle during scan
 
 # --- Server ---
 SERVER_HOST = "0.0.0.0"
-SERVER_PORT = 5000
+# Override with SWARM_PORT for dev on macOS, where AirPlay Receiver holds port 5000
+SERVER_PORT = int(os.environ.get("SWARM_PORT", "5000"))
