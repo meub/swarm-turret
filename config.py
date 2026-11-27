@@ -22,6 +22,8 @@ SERVO_Y_INVERTED = True
 # SERVO_ACCEL for less barrel shake on starts and stops, at the cost of snappiness.
 SERVO_MAX_SPEED = 150          # deg/s
 SERVO_ACCEL = 600              # deg/s^2
+SERVO_SMOOTHING = 0.12         # s; moving-average window that rounds the speed ramps into an S-curve.
+                               # Longer = gentler starts/stops, more lag (adds window/2)
 SERVO_MOTION_HZ = 50           # matches the PCA9685's 50 Hz pulse rate; faster writes do nothing
 
 # --- Trigger timing ---

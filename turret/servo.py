@@ -1,7 +1,8 @@
 import math
 import threading
+from collections import deque
 
-from config import SERVO_MAX_SPEED, SERVO_ACCEL
+from config import SERVO_MAX_SPEED, SERVO_ACCEL, SERVO_SMOOTHING, SERVO_MOTION_HZ
 
 
 class Servo:
@@ -15,9 +16,15 @@ class Servo:
         # set_angle only moves the target; step() walks _angle there under a speed
         # and acceleration limit. Commanding the target directly made the servo
         # slam to full speed and stop dead, which shook the barrel and camera.
-        self._angle = None
+        self._angle = None    # last angle written to the servo
         self._target = None
-        self._velocity = 0.0  # deg/s, signed
+        self._plan = None     # trapezoidal-profile position, before smoothing
+        self._velocity = 0.0  # deg/s of _plan, signed
+        # Moving average over the planned path. The trapezoid switches
+        # acceleration on and off instantly; averaging ramps it instead (an
+        # S-curve), so starts and stops don't jolt the belt-driven barrel into
+        # ringing. It can't overshoot and ends exactly on target; costs window/2 lag.
+        self._recent = deque(maxlen=max(1, round(SERVO_SMOOTHING * SERVO_MOTION_HZ)))
         self._released = False
         # Command the home position so the stored angle matches the hardware.
         # Before, _angle claimed the midpoint while the servo sat wherever it was.
@@ -48,30 +55,45 @@ class Servo:
             self._target = angle
             if self._angle is None:
                 # First command (homing at boot): the real position is unknown, so jump
+                self._plan = angle
+                self._recent.extend([angle] * self._recent.maxlen)
                 self._write(angle)
 
     def step(self, dt: float) -> None:
-        """Advance toward the target by one motion tick (trapezoidal velocity profile)."""
+        """Advance one motion tick: trapezoidal plan toward the target, then smoothing."""
         with self._lock:
-            if self._released or self._angle is None or self._target is None:
+            if self._released or self._plan is None:
                 return
-            dist = self._target - self._angle
-            if dist == 0 and self._velocity == 0:
-                return
-            # Fastest speed that can still brake to a stop at the target, losing
-            # SERVO_ACCEL * dt per tick. The continuous sqrt(2*a*d) runs ahead of
-            # 20 ms ticks and ended every move with a 30 deg/s one-tick stop.
-            a_dt = SERVO_ACCEL * dt
-            brake_speed = math.sqrt(a_dt * a_dt / 4 + 2 * SERVO_ACCEL * abs(dist)) - a_dt / 2
-            want = math.copysign(min(SERVO_MAX_SPEED, brake_speed), dist)
-            dv = max(-SERVO_ACCEL * dt, min(SERVO_ACCEL * dt, want - self._velocity))
-            self._velocity += dv
-            new = self._angle + self._velocity * dt
-            # Arrive exactly instead of orbiting the target
-            if (dist > 0 and new >= self._target) or (dist < 0 and new <= self._target) or abs(dist) < 0.05:
-                new = self._target
-                self._velocity = 0.0
-            self._write(new)
+            if self._plan == self._target and self._angle == self._target:
+                return  # settled; don't spam the I2C bus
+            self._advance_plan(dt)
+            self._recent.append(self._plan)
+            if all(p == self._plan for p in self._recent):
+                new = self._plan  # exact, not a float average
+            else:
+                new = sum(self._recent) / len(self._recent)
+            if new != self._angle:
+                self._write(new)
+
+    def _advance_plan(self, dt: float) -> None:
+        """Trapezoidal velocity profile: move _plan toward _target. Caller holds the lock."""
+        dist = self._target - self._plan
+        if dist == 0 and self._velocity == 0:
+            return
+        # Fastest speed that can still brake to a stop at the target, losing
+        # SERVO_ACCEL * dt per tick. The continuous sqrt(2*a*d) runs ahead of
+        # 20 ms ticks and ended every move with a 30 deg/s one-tick stop.
+        a_dt = SERVO_ACCEL * dt
+        brake_speed = math.sqrt(a_dt * a_dt / 4 + 2 * SERVO_ACCEL * abs(dist)) - a_dt / 2
+        want = math.copysign(min(SERVO_MAX_SPEED, brake_speed), dist)
+        dv = max(-SERVO_ACCEL * dt, min(SERVO_ACCEL * dt, want - self._velocity))
+        self._velocity += dv
+        new = self._plan + self._velocity * dt
+        # Arrive exactly instead of orbiting the target
+        if (dist > 0 and new >= self._target) or (dist < 0 and new <= self._target) or abs(dist) < 0.05:
+            new = self._target
+            self._velocity = 0.0
+        self._plan = new
 
     def _write(self, angle: float) -> None:
         self._angle = angle
