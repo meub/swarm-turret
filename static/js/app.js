@@ -16,6 +16,7 @@ var KILLCAM_DELAY_MS = 120;  // grab the frame just after the trigger pulls
 var GAMEPAD_PRESS_MS = 90;   // how long the on-screen button stays down for a gamepad shot
 var TOAST_MS = 2200;
 var LOW_ROUNDS = 2;          // magazine turns amber at this many darts left
+var PIPS_PER_ROW = 12;       // magazine pips wrap into even rows beyond this
 
 var BOX_COLOR = 'rgba(56, 225, 192, 0.8)';
 var TARGET_COLOR = '#ff5a36';
@@ -239,6 +240,9 @@ function renderMagazine(rounds) {
     if (pips.children.length !== magazineSize) {
         pips.innerHTML = '';
         for (var i = 0; i < magazineSize; i++) pips.appendChild(document.createElement('i'));
+        // One row up to PIPS_PER_ROW, then even rows (20 -> 2 x 10, not 16 + 4)
+        var rows = Math.ceil(magazineSize / PIPS_PER_ROW);
+        pips.style.setProperty('--pip-cols', Math.ceil(magazineSize / rows));
     }
     for (var j = 0; j < pips.children.length; j++) pips.children[j].classList.toggle('spent', j >= rounds);
     var mag = document.querySelector('.magazine');

@@ -71,7 +71,7 @@ SCAN_Y_ANGLE = 110             # fixed Y angle during scan
 # --- Safety ---
 # The server boots disarmed; fire commands are ignored until someone arms it.
 ARM_TIMEOUT = 300              # s without human input before auto-disarm (0 = never). Sentry shots don't count
-MAGAZINE_SIZE = 10             # darts per reload; the UI counts down from this
+MAGAZINE_SIZE = 20             # darts per reload; the UI counts down from this
 
 # --- Sentry (auto-fire while tracking) ---
 SENTRY_HOLD = 0.4              # s the boresight must stay on the target before firing

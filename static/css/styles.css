@@ -742,9 +742,9 @@ button { font: inherit; color: inherit; }
     margin-top: 16px;
     font-size: 12px;
 }
-.pips { display: flex; flex-wrap: wrap; gap: 3px; flex: 1; min-width: 0; }
+/* --pip-cols (set by app.js) splits big magazines into even rows */
+.pips { display: grid; grid-template-columns: repeat(var(--pip-cols, 10), minmax(0, 8px)); gap: 3px; flex: 1; min-width: 0; }
 .pips i {
-    width: 6px;
     height: 14px;
     border-radius: 3px;
     background: var(--accent);
