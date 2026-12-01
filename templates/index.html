@@ -34,7 +34,11 @@
                     </svg>
                     <div class="hud-row top">
                         <span class="chip live"><i></i>Live</span>
-                        <span class="chip" id="mode-chip">Manual</span>
+                        <span class="chip-group">
+                            <span class="chip" id="sentry-chip" hidden>Sentry</span>
+                            <span class="chip" id="arm-chip">Safe</span>
+                            <span class="chip" id="mode-chip">Manual</span>
+                        </span>
                     </div>
                     <div class="hud-row bottom">
                         <span class="readout">PAN <b id="pan-readout">+0.0°</b> TILT <b id="tilt-readout">+0.0°</b></span>
@@ -43,6 +47,8 @@
                     <div class="flash"></div>
                 </div>
                 <div class="stage-msg" id="stage-msg">No signal</div>
+                <div class="stage-banner" id="calib-banner" hidden>Click where the dart hit <span>Esc to cancel</span></div>
+                <div class="toast" id="toast" role="status" aria-live="polite"></div>
             </div>
             <div class="killcam">
                 <div class="section-title">Kill cam <span class="hint">frame grabbed on every shot</span></div>
@@ -60,6 +66,10 @@
                     <button type="button" data-mode="track">Auto-track</button>
                 </div>
                 <p class="note" id="mode-note">Click the video to aim there.</p>
+                <label class="switch-row" id="sentry-row" hidden>
+                    <span><b>Sentry</b> <span class="hint" id="sentry-hint">fires on its own when locked</span></span>
+                    <input type="checkbox" class="switch" id="sentry-switch">
+                </label>
             </div>
 
             <div class="card aim-card">
@@ -73,17 +83,38 @@
                     <div class="joystick-base"><div class="joystick-nip" id="joystick-nip"></div></div>
                     <span class="joystick-label">Drag to aim</span>
                 </div>
+                <div class="boresight-row">
+                    <span class="hint">Boresight <b id="boresight-value">centered</b></span>
+                    <span class="btn-group">
+                        <button type="button" class="btn-small" id="calib-btn" title="Fire at a wall, then click where the dart hit">Calibrate</button>
+                        <button type="button" class="btn-small" id="calib-reset" title="Back to the frame center">Reset</button>
+                    </span>
+                </div>
             </div>
 
             <div class="card fire-card">
                 <button type="button" class="sound-toggle" id="sound-toggle" aria-label="Button sound" aria-pressed="true" title="Button sound">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg>
                 </button>
+                <div class="arm-status" id="arm-status">
+                    <span class="arm-state" id="arm-state">Safe</span>
+                    <span class="arm-timer" id="arm-timer"></span>
+                    <button type="button" class="btn-small" id="safe-btn" hidden>Safe</button>
+                </div>
                 <div class="fire-housing">
                     <svg class="cooldown" viewBox="0 0 100 100" aria-hidden="true"><circle class="cooldown-track" cx="50" cy="50" r="46"/><circle id="cooldown-ring" cx="50" cy="50" r="46"/></svg>
                     <button type="button" class="fire-btn" id="fire-btn" aria-label="Fire">
                         <span class="fire-cap"><span class="fire-label">Fire</span></span>
                     </button>
+                    <!-- Flip-up safety cover: tap to arm. Fire is refused while it's down. -->
+                    <button type="button" class="safety-cover" id="safety-cover" aria-label="Lift cover to arm">
+                        <span class="cover-face"><span>Lift to arm</span></span>
+                    </button>
+                </div>
+                <div class="magazine">
+                    <div class="pips" id="mag-pips" aria-hidden="true"></div>
+                    <span class="mag-count" id="mag-count">10 / 10</span>
+                    <button type="button" class="btn-small" id="reload-btn">Reload</button>
                 </div>
             </div>
 
@@ -92,7 +123,8 @@
                 <ul>
                     <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows <span>Aim</span></li>
                     <li><kbd>Shift</kbd> <span>Fine aim</span></li>
-                    <li><kbd>Space</kbd> <span>Fire</span></li>
+                    <li><kbd>Space</kbd> <span>Fire (when armed)</span></li>
+                    <li><kbd>R</kbd> <span>Reload</span></li>
                     <li><kbd>C</kbd> <span>Center</span></li>
                     <li><kbd>T</kbd> <span>Toggle tracking</span></li>
                     <li>Click video <span>Aim there</span></li>
@@ -102,7 +134,8 @@
         </aside>
     </main>
 
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <!-- Vendored, not from a CDN: the turret must work on a LAN without internet -->
+    <script src="/static/js/socket.io-4.7.5.min.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>

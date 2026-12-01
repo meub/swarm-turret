@@ -14,6 +14,8 @@ var PING_INTERVAL_MS = 2000;
 var KILLCAM_MAX = 12;
 var KILLCAM_DELAY_MS = 120;  // grab the frame just after the trigger pulls
 var GAMEPAD_PRESS_MS = 90;   // how long the on-screen button stays down for a gamepad shot
+var TOAST_MS = 2200;
+var LOW_ROUNDS = 2;          // magazine turns amber at this many darts left
 
 var BOX_COLOR = 'rgba(56, 225, 192, 0.8)';
 var TARGET_COLOR = '#ff5a36';
@@ -47,6 +49,11 @@ var keys = {};
 var joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
 var padDrag = null;
 var gamepadPrev = {};
+var armed = false;           // server-owned; mirrored from 'status'
+var magazineSize = 0;
+var boresightPt = [0.5, 0.5];
+var calibrating = false;
+var disarmAt = null;         // performance.now() deadline of the auto-safe timer
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function now() { return performance.now(); }
@@ -125,17 +132,30 @@ function placeOnPad(el, x, y) {
     el.style.top = ((1 - y) / 2 * 100) + '%';
 }
 
+// Commands that change turret state. Plain socket.emit queues while offline and
+// replays on reconnect, so a tap on the cover during a dropout would arm the
+// turret minutes later with nobody pressing anything. Drop them instead.
+function command(event, data) {
+    if (!socket.connected) {
+        showToast('Offline: not sent');
+        return false;
+    }
+    if (data === undefined) socket.emit(event);
+    else socket.emit(event, data);
+    return true;
+}
+
 // --- Mode (manual / auto-track) ---
 function setTracking(on) {
-    socket.emit('tracking', { enabled: on });
+    command('tracking', { enabled: on });
 }
 
 modeButtons.forEach(function (b) {
     b.addEventListener('click', function () { setTracking(b.dataset.mode === 'track'); });
 });
 
-socket.on('tracking_status', function (s) {
-    tracking = s.active;
+socket.on('status', function (s) {
+    tracking = s.tracking;
     $('shots-count').textContent = s.shots;
     modeButtons.forEach(function (b) {
         b.classList.toggle('active', (b.dataset.mode === 'track') === tracking);
@@ -143,9 +163,116 @@ socket.on('tracking_status', function (s) {
     stage.classList.toggle('tracking', tracking);
     $('mode-chip').textContent = tracking ? 'Auto-track' : 'Manual';
     $('mode-note').textContent = tracking
-        ? 'Following the largest person in view. Fire still works.'
+        ? 'Following the person in view. Fire still works.'
         : 'Click the video to aim there.';
     if (!tracking) clearDetections();
+
+    // Arm switch
+    armed = s.armed;
+    fireCard.classList.toggle('armed', armed);
+    $('arm-state').textContent = armed ? 'Armed' : 'Safe';
+    $('arm-chip').textContent = armed ? 'Armed' : 'Safe';
+    $('arm-chip').classList.toggle('armed', armed);
+    $('safe-btn').hidden = !armed;
+    safetyCover.tabIndex = armed ? -1 : 0;
+    disarmAt = armed && s.disarm_in != null ? now() + s.disarm_in * 1000 : null;
+    updateArmTimer();
+
+    // Sentry: only offered while tracking, only switchable while armed
+    $('sentry-row').hidden = !tracking;
+    sentrySwitch.checked = s.sentry;
+    sentrySwitch.disabled = !armed;
+    $('sentry-row').classList.toggle('disabled', !armed);
+    $('sentry-hint').textContent = armed ? 'fires on its own when locked' : 'arm first';
+    $('sentry-chip').hidden = !s.sentry;
+
+    magazineSize = s.magazine;
+    renderMagazine(s.rounds);
+    setBoresight(s.boresight);
+});
+
+// --- Arm / safe ---
+var fireCard = document.querySelector('.fire-card');
+var safetyCover = $('safety-cover');
+var sentrySwitch = $('sentry-switch');
+
+safetyCover.addEventListener('click', function () {
+    playClick('up');
+    command('arm', { armed: true });
+});
+$('safe-btn').addEventListener('click', function () { command('arm', { armed: false }); });
+sentrySwitch.addEventListener('change', function () {
+    var want = sentrySwitch.checked;
+    sentrySwitch.checked = !want;  // the server's status broadcast sets the real state
+    command('sentry', { enabled: want });
+});
+
+function updateArmTimer() {
+    var t = $('arm-timer');
+    if (disarmAt === null) { t.textContent = ''; return; }
+    var left = Math.max(0, Math.round((disarmAt - now()) / 1000));
+    t.textContent = 'auto-safe ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+}
+setInterval(updateArmTimer, 1000);
+
+function showToast(text) {
+    var t = $('toast');
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(function () { t.classList.remove('show'); }, TOAST_MS);
+}
+
+socket.on('fire_blocked', function (b) {
+    if (b.reason === 'safe') {
+        restartAnimation(safetyCover, 'nudge');
+        showToast('Safe: lift the cover to arm');
+    } else if (b.reason === 'empty') {
+        showToast('Magazine empty: reload');
+    }
+    // 'cycling' already got the dud animation on press
+});
+
+// --- Magazine ---
+function renderMagazine(rounds) {
+    var pips = $('mag-pips');
+    if (pips.children.length !== magazineSize) {
+        pips.innerHTML = '';
+        for (var i = 0; i < magazineSize; i++) pips.appendChild(document.createElement('i'));
+    }
+    for (var j = 0; j < pips.children.length; j++) pips.children[j].classList.toggle('spent', j >= rounds);
+    var mag = document.querySelector('.magazine');
+    mag.classList.toggle('low', rounds > 0 && rounds <= LOW_ROUNDS);
+    mag.classList.toggle('empty', rounds === 0);
+    $('mag-count').textContent = rounds === 0 ? 'EMPTY' : rounds + ' / ' + magazineSize;
+}
+
+function reload() {
+    if (command('reload')) showToast('Reloaded');
+}
+$('reload-btn').addEventListener('click', reload);
+
+// --- Boresight: where darts actually land in the view ---
+function setBoresight(p) {
+    boresightPt = p;
+    stage.style.setProperty('--bs-x', (p[0] * 100) + '%');
+    stage.style.setProperty('--bs-y', (p[1] * 100) + '%');
+    var dx = (p[0] - 0.5) * 100, dy = (p[1] - 0.5) * 100;
+    $('boresight-value').textContent = Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2
+        ? 'centered'
+        : (dx >= 0 ? '+' : '') + dx.toFixed(1) + '%, ' + (dy >= 0 ? '+' : '') + dy.toFixed(1) + '%';
+}
+
+function setCalibrating(on) {
+    calibrating = on;
+    stage.classList.toggle('calibrating', on);
+    $('calib-banner').hidden = !on;
+    $('calib-btn').textContent = on ? 'Cancel' : 'Calibrate';
+}
+$('calib-btn').addEventListener('click', function () { setCalibrating(!calibrating); });
+$('calib-reset').addEventListener('click', function () {
+    setCalibrating(false);
+    command('boresight', { reset: true });
 });
 
 // --- Detection overlay ---
@@ -188,7 +315,7 @@ socket.on('detections', function (d) {
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = TARGET_COLOR;
         ctx.beginPath();
-        ctx.moveTo(w / 2, h / 2);
+        ctx.moveTo(boresightPt[0] * w, boresightPt[1] * h);
         ctx.lineTo(ax, ay);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -200,6 +327,10 @@ socket.on('detections', function (d) {
 
     stage.classList.toggle('locked', d.state === 'locked');
     $('track-readout').textContent = d.state + ' · ' + d.detect_ms + ' ms';
+    var chip = $('sentry-chip');
+    chip.textContent = d.sentry && d.sentry !== 'idle' ? 'Sentry · ' + d.sentry : 'Sentry';
+    chip.classList.toggle('acquiring', d.sentry === 'acquiring');
+    chip.classList.toggle('cooldown', d.sentry === 'cooldown');
 });
 
 // --- Fire ---
@@ -211,6 +342,13 @@ function fire() {
 // One press/release path for mouse, touch, Space and gamepad, so the button
 // sinks, clicks and buzzes the same way whatever fired it
 function pressFire() {
+    if (!armed) {
+        // The cover is down: don't send a shot the server would refuse anyway
+        restartAnimation(safetyCover, 'nudge');
+        playClick('dud');
+        showToast('Safe: lift the cover to arm');
+        return;
+    }
     if (fireBtn.classList.contains('pressed')) return;
     fireBtn.classList.add('pressed');
     if (fireBtn.classList.contains('cooling')) {
@@ -308,6 +446,8 @@ function restartAnimation(el, cls) {
 
 socket.on('fired', function (f) {
     $('shots-count').textContent = f.shots;
+    renderMagazine(f.rounds);
+    if (f.sentry) showToast('Sentry fired');
     restartAnimation(stage, 'firing');
     restartAnimation(fireBtn, 'lit');
     buzz(40);
@@ -321,11 +461,11 @@ socket.on('fired', function (f) {
     cooldownRing.style.strokeDashoffset = '289';
     setTimeout(function () { fireBtn.classList.remove('cooling'); }, f.cycle_ms);
 
-    setTimeout(function () { grabKillCam(f.shots); }, KILLCAM_DELAY_MS);
+    setTimeout(function () { grabKillCam(f.shots, f.sentry); }, KILLCAM_DELAY_MS);
 });
 
 // --- Kill cam ---
-function grabKillCam(n) {
+function grabKillCam(n, bySentry) {
     var w = video.naturalWidth, h = video.naturalHeight;
     if (!w) return;
     var c = document.createElement('canvas');
@@ -336,22 +476,24 @@ function grabKillCam(n) {
     try {
         ctx.drawImage(video, 0, 0, w, h);
         // Stamp it like a gun camera
+        // Reticle where the dart goes (the boresight), not the frame center
         var r = Math.round(h * 0.06);
+        var cx = w * boresightPt[0], cy = h * boresightPt[1];
         ctx.strokeStyle = TARGET_COLOR;
         ctx.lineWidth = Math.max(2, h / 240);
         ctx.beginPath();
-        ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
-        ctx.moveTo(w / 2 - r * 1.6, h / 2); ctx.lineTo(w / 2 - r * 0.5, h / 2);
-        ctx.moveTo(w / 2 + r * 0.5, h / 2); ctx.lineTo(w / 2 + r * 1.6, h / 2);
-        ctx.moveTo(w / 2, h / 2 - r * 1.6); ctx.lineTo(w / 2, h / 2 - r * 0.5);
-        ctx.moveTo(w / 2, h / 2 + r * 0.5); ctx.lineTo(w / 2, h / 2 + r * 1.6);
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.moveTo(cx - r * 1.6, cy); ctx.lineTo(cx - r * 0.5, cy);
+        ctx.moveTo(cx + r * 0.5, cy); ctx.lineTo(cx + r * 1.6, cy);
+        ctx.moveTo(cx, cy - r * 1.6); ctx.lineTo(cx, cy - r * 0.5);
+        ctx.moveTo(cx, cy + r * 0.5); ctx.lineTo(cx, cy + r * 1.6);
         ctx.stroke();
         var fs = Math.round(h / 20);
         ctx.font = '600 ' + fs + 'px ui-monospace, Menlo, monospace';
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(0, h - fs * 1.8, w, fs * 1.8);
         ctx.fillStyle = '#fff';
-        ctx.fillText('SHOT #' + n + '   ' + new Date().toLocaleTimeString(), fs * 0.6, h - fs * 0.6);
+        ctx.fillText((bySentry ? 'SENTRY ' : '') + 'SHOT #' + n + '   ' + new Date().toLocaleTimeString(), fs * 0.6, h - fs * 0.6);
         url = c.toDataURL('image/jpeg', 0.85);
     } catch (err) {
         return;  // some browsers can't draw an MJPEG <img>; skip the kill cam there
@@ -374,7 +516,7 @@ function grabKillCam(n) {
 var stageDown = null;
 stage.addEventListener('pointerdown', function (e) { stageDown = { x: e.clientX, y: e.clientY }; });
 stage.addEventListener('pointerup', function (e) {
-    if (!stageDown || tracking) return;
+    if (!stageDown || (tracking && !calibrating)) return;
     var moved = Math.hypot(e.clientX - stageDown.x, e.clientY - stageDown.y);
     stageDown = null;
     if (moved > 8) return;  // a drag or scroll, not a click
@@ -382,7 +524,13 @@ stage.addEventListener('pointerup', function (e) {
     var fx = (e.clientX - r.left) / r.width;
     var fy = (e.clientY - r.top) / r.height;
     if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
-    socket.emit('aim_at', { point: [fx, fy] });
+    if (calibrating) {
+        // This click marks where a dart landed: that's the new boresight
+        setCalibrating(false);
+        if (command('boresight', { point: [fx, fy] })) showToast('Boresight set');
+        return;
+    }
+    command('aim_at', { point: [fx, fy] });
 
     var p = document.createElement('div');
     p.className = 'ping';
@@ -467,6 +615,8 @@ window.addEventListener('keydown', function (e) {
     if (e.repeat) return;
     if (e.code === 'Space') { pressFire(); e.preventDefault(); }
     if (e.code === 'KeyC') centerAim();
+    if (e.code === 'KeyR') reload();
+    if (e.code === 'Escape' && calibrating) setCalibrating(false);
     if (e.code === 'KeyT') setTracking(!tracking);
 });
 window.addEventListener('keyup', function (e) {

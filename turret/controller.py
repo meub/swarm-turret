@@ -18,7 +18,9 @@ class TurretController:
                 from adafruit_servokit import ServoKit
                 kit = ServoKit(channels=16)
             except Exception as e:
-                print(f"[Turret] Could not init ServoKit: {e}")
+                # Running as a stub on the Pi printed "HARDWARE mode", counted
+                # phantom shots and looked fine. Fail so systemd shows it.
+                raise RuntimeError(f"Could not init ServoKit: {e}") from e
 
         self.servo_x = Servo(kit, SERVO_X_PIN,
                              SERVO_X_MIN_ANGLE, SERVO_X_MAX_ANGLE,
@@ -43,9 +45,18 @@ class TurretController:
 
     def _motion_loop(self) -> None:
         dt = 1.0 / SERVO_MOTION_HZ
+        errors = 0
         while not self._motion_stop.wait(dt):
-            self.servo_x.step(dt)
-            self.servo_y.step(dt)
+            # One I2C error used to end this thread: the process stayed up and the
+            # turret silently ignored every aim command until a restart
+            try:
+                self.servo_x.step(dt)
+                self.servo_y.step(dt)
+                errors = 0
+            except OSError as e:
+                errors += 1
+                if errors == 1 or errors % 250 == 0:  # first, then every ~5 s
+                    print(f"[Turret] Servo write failed ({errors}x): {e}")
 
     def aim_at(self, fx: float, fy: float, aspect: float) -> None:
         """Turn so the point at (fx, fy), as 0..1 fractions of the camera view, ends up centered.
@@ -56,8 +67,10 @@ class TurretController:
         """
         hfov = CAMERA_HFOV_DEG
         vfov = CAMERA_HFOV_DEG * aspect
-        # Offset from the current target, so quick repeated clicks add up
-        x, y = self.servo_x.get_target(), self.servo_y.get_target()
+        # Offset from where the servos are now: the clicked image shows the live
+        # pose. Offsetting from the target made a double-click (or a click mid-move)
+        # turn twice as far.
+        x, y = self.get_angles()
         self.set_angles(x - (fx - 0.5) * hfov, y + (fy - 0.5) * vfov)
 
     def telemetry(self) -> dict:

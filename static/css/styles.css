@@ -21,6 +21,9 @@
 
 * { box-sizing: border-box; }
 
+/* Components set display (flex, grid), which would otherwise beat the attribute */
+[hidden] { display: none !important; }
+
 html, body {
     margin: 0;
     min-height: 100%;
@@ -183,10 +186,11 @@ button { font: inherit; color: inherit; }
 .corner.bl { bottom: 12px; left: 12px; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
 .corner.br { bottom: 12px; right: 12px; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
 
+.stage { --bs-x: 50%; --bs-y: 50%; }  /* boresight point, set by app.js */
 .reticle {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    top: var(--bs-y);
+    left: var(--bs-x);
     width: 13%;
     min-width: 56px;
     transform: translate(-50%, -50%);
@@ -581,6 +585,177 @@ button { font: inherit; color: inherit; }
 .sound-toggle[aria-pressed="false"] .off { display: inline; }
 .sound-toggle:hover { color: var(--text); }
 
+/* --- HUD chips for arm / sentry --- */
+.chip-group { display: flex; gap: 6px; }
+#arm-chip { color: var(--muted); }
+#arm-chip.armed { color: #fff; background: rgba(255, 90, 54, 0.85); }
+#sentry-chip { color: var(--warn); }
+#sentry-chip.acquiring { color: #fff; background: rgba(255, 176, 32, 0.8); }
+#sentry-chip.cooldown { color: var(--fire); }
+
+/* --- Calibration + toast over the video --- */
+.stage.calibrating { cursor: cell; box-shadow: 0 0 0 2px var(--warn); }
+.stage-banner, .toast {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.78);
+    font-size: 13px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.stage-banner { top: 52px; color: var(--warn); font-weight: 600; }
+.stage-banner span { margin-left: 8px; color: var(--muted); font-weight: 400; }
+.toast { bottom: 52px; opacity: 0; transition: opacity 0.2s; }
+.toast.show { opacity: 1; }
+
+/* --- Small buttons and switches --- */
+.btn-small {
+    padding: 4px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--panel-solid);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn-small:hover { border-color: var(--accent); }
+.btn-small:disabled { opacity: 0.4; cursor: default; }
+.btn-group { display: flex; gap: 6px; }
+
+.boresight-row, .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 13px;
+}
+.boresight-row b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.switch-row { padding-top: 10px; border-top: 1px solid var(--line); cursor: pointer; }
+.switch-row.disabled { cursor: default; opacity: 0.55; }
+
+.switch {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    position: relative;
+    width: 40px;
+    height: 22px;
+    margin: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    cursor: inherit;
+    transition: background 0.15s;
+}
+.switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+}
+.switch:checked { background: var(--fire); }
+.switch:checked::after { transform: translateX(18px); }
+
+/* --- Arm status, safety cover, magazine --- */
+.arm-status {
+    justify-self: stretch;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 26px;
+    margin: -8px 38px 14px 0;  /* clear the sound toggle */
+    font-size: 12px;
+}
+.arm-state {
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.fire-card.armed .arm-state { color: var(--fire); animation: blink 1.2s infinite; }
+.arm-timer { color: var(--muted); font-variant-numeric: tabular-nums; }
+#safe-btn { margin-left: auto; }
+
+/* Hinged at the top edge; lifting it arms the turret. While down it covers the
+   button completely, so a stray tap can't reach Fire. */
+.safety-cover {
+    position: absolute;
+    inset: 6px;
+    z-index: 2;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    transform-origin: 50% 0;
+    transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.2s;
+}
+.cover-face {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 50% 25%, rgba(255, 255, 255, 0.35), transparent 55%),
+        repeating-linear-gradient(-45deg, rgba(255, 186, 40, 0.88) 0 12px, rgba(30, 30, 30, 0.88) 12px 24px);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), inset 0 0 0 3px rgba(0, 0, 0, 0.35);
+}
+.cover-face span {
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.safety-cover:hover .cover-face { filter: brightness(1.1); }
+.fire-card.armed .safety-cover {
+    /* Flips up on its hinge, then fades so it doesn't cover the status row */
+    transform: perspective(420px) rotateX(-120deg);
+    opacity: 0;
+    transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.2s 0.25s;
+    pointer-events: none;  /* lowering it is the Safe button's job */
+}
+.safety-cover.nudge { animation: nudge 0.3s ease-out; }
+@keyframes nudge {
+    30% { transform: perspective(420px) rotateX(-14deg); }
+    60% { transform: perspective(420px) rotateX(-4deg); }
+}
+
+.magazine {
+    justify-self: stretch;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+    font-size: 12px;
+}
+.pips { display: flex; flex-wrap: wrap; gap: 3px; flex: 1; min-width: 0; }
+.pips i {
+    width: 6px;
+    height: 14px;
+    border-radius: 3px;
+    background: var(--accent);
+}
+.pips i.spent { background: rgba(255, 255, 255, 0.1); }
+.magazine.low .pips i:not(.spent) { background: var(--warn); }
+.mag-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.magazine.low .mag-count { color: var(--warn); }
+.magazine.empty .mag-count { color: var(--fire); font-weight: 700; }
+.magazine.empty #reload-btn { border-color: var(--fire); }
+
 /* --- Key help --- */
 .keys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 13px; color: var(--muted); }
 .keys li { display: flex; align-items: center; gap: 4px; }
@@ -607,6 +782,13 @@ kbd {
     .killcam { order: 2; }
     .hud-row { left: 40px; right: 40px; }
     .fire-card { --fire-size: 100px; --fire-travel: 8px; padding: 18px 14px; }
+    /* Aim and fire cards share the row equally; their footers wrap instead of
+       widening the fire card and crushing the joystick */
+    .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .magazine, .boresight-row { flex-wrap: wrap; }
+    .pips { flex-basis: 100%; }
+    .mag-count { margin-right: auto; }
+    .joystick-base { width: min(120px, 100%); height: auto; aspect-ratio: 1; }
 }
 
 /* Touch devices: joystick instead of the aim pad, no keyboard help */
@@ -631,5 +813,6 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .stage.firing, .chip.live i, .shot, .fire-btn.dud, .fire-housing { animation: none; }
+    .stage.firing, .chip.live i, .shot, .fire-btn.dud, .fire-housing,
+    .safety-cover.nudge, .fire-card.armed .arm-state { animation: none; }
 }

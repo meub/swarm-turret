@@ -33,6 +33,9 @@ templates/          # HTML
     # Install packages
     pip install -r requirements.txt
 
+    # Person detector model (23 MB, not in git; the tracker falls back to HOG without it)
+    ./scripts/get_model.sh
+
     # Run app
     sh start.sh
 
@@ -77,7 +80,7 @@ The page shows the camera with a HUD (pan/tilt readout, tracking state, detectio
 - **WASD / arrows**: aim (hold **Shift** for fine aim)
 - **Click the video**: turn to center that spot
 - **Aim pad**: click or drag to point the turret directly
-- **Space**: fire. **C**: center. **T**: toggle tracking
+- **Space**: fire (when armed). **R**: reload. **C**: center. **T**: toggle tracking
 
 **Mobile:**
 - **Joystick**: aim. Thumb offset sets speed; let go and it holds position
@@ -86,7 +89,13 @@ The page shows the camera with a HUD (pan/tilt readout, tracking state, detectio
 
 **Gamepad** (any browser-supported controller): left stick aims, A or right trigger fires, LB fine aim, B centers, Y toggles tracking.
 
-The fire button clicks when pressed (mute it with the speaker icon), buzzes on phones that support vibration, and gives a dull thud if pressed while the trigger is still recovering from the last shot. Every shot flashes the HUD, counts toward the shared shot counter, and adds a gun-camera frame to the **kill cam** strip (click one to download it).
+The fire button clicks when pressed (mute it with the speaker icon), buzzes on phones that support vibration, and gives a dull thud if pressed while the trigger is still recovering from the last shot. **Safety:** the turret starts every boot in **Safe**. Lift the striped cover over the fire button to arm it; Fire, Space, gamepad and sentry are all refused until then. It goes back to Safe after 5 minutes without input, when the last viewer closes the page, or with the **Safe** button.
+
+**Magazine:** the counter under the fire button counts down per shot (set `MAGAZINE_SIZE` in `config.py` to your magazine). **Reload** or **R** refills it.
+
+**Boresight:** the barrel sits beside the camera, so darts don't land at the frame center. Fire at a wall, press **Calibrate**, then click where the dart hit. The reticle moves there, and click-to-aim, tracking and sentry all aim with it. It's saved on the Pi.
+
+Every shot flashes the HUD, counts toward the shared shot counter, and adds a gun-camera frame to the **kill cam** strip (click one to download it).
 
 **Autonomous Tracking:**
 - Switch the mode to **Auto-track** (or press **T**)
@@ -94,6 +103,8 @@ The fire button clicks when pressed (mute it with the speaker icon), buzzes on p
 - When no target is found, the turret scans back and forth looking for targets
 - While tracking, detections are bracketed on the video: the chosen target in red, with a dashed line from the reticle to the aim point, plus the tracker state (locked, searching, scanning) and detection time
 - Manual aiming is disabled while tracking is active (fire still works)
+- **Sentry**: while armed and tracking, flip the Sentry switch and the turret fires on its own once the boresight has been on the target for 0.4 s, then waits 1.5 s. It never fires on an empty magazine
+- Detection uses MobileNet-SSD through OpenCV (about 50 ms per frame on the Pi 5), aiming at center mass
 
 ## Configuration
 
@@ -102,7 +113,9 @@ All settings are in `config.py`:
 - Servo motion smoothing (max speed, acceleration)
 - Trigger timing (fire duration, debounce)
 - Camera settings (resolution, FPS, JPEG quality, stream FPS cap, field of view for click-to-aim)
-- Tracking parameters (P-gain, dead zone, detection FPS, confidence threshold)
+- Detector (SSD or HOG) and confidence
+- Tracking parameters (P-gain, dead zone, aim height, detection FPS)
+- Safety (arm timeout, magazine size), sentry timing, boresight limits
 - Scan/patrol settings (speed, Y angle)
 - Server host/port
 - Dev mode flag
@@ -119,7 +132,5 @@ All settings are in `config.py`:
 - Auto-start via systemd
 
 **Known Issues:**
-- HOG person detection is sporadic — detects roughly 1 in 5-10 frames on Pi 5
-- Occasional false positives (furniture/objects mistaken for people)
-- Y-axis can oscillate when detection bounding boxes are inconsistent between frames
-- A more robust detector (MobileNet SSD, MediaPipe) would improve tracking reliability
+- Tracking gain was tuned for the slower HOG detector and may need retuning for SSD
+- Sentry and boresight are new and untested on hardware

@@ -29,10 +29,11 @@ class VirtualPanTiltCamera(Camera):
         super().__init__()
         self._turret = turret
 
-    def get_frame(self):
-        frame = super().get_frame()
+    def get_frame_seq(self):
+        # Overriding this (not get_frame) crops for both the stream and the tracker
+        frame, seq = super().get_frame_seq()
         if frame is None:
-            return None
+            return None, seq
         h, w = frame.shape[:2]
         view_w, view_h = int(w * VIRTUAL_VIEW_FRACTION), int(h * VIRTUAL_VIEW_FRACTION)
         px_per_deg = view_w / CAMERA_HFOV_DEG
@@ -42,4 +43,4 @@ class VirtualPanTiltCamera(Camera):
         y0 = (h - view_h) / 2 + (y_angle - Y_MID) * px_per_deg
         x0 = int(max(0, min(w - view_w, x0)))
         y0 = int(max(0, min(h - view_h, y0)))
-        return frame[y0:y0 + view_h, x0:x0 + view_w]
+        return frame[y0:y0 + view_h, x0:x0 + view_w], seq
