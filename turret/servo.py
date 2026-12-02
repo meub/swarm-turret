@@ -96,9 +96,11 @@ class Servo:
         self._plan = new
 
     def _write(self, angle: float) -> None:
-        self._angle = angle
         if self._kit is not None:
             self._kit.servo[self._pin].angle = angle
+        # Recorded only after the write lands. Recording first made a failed
+        # last write of a move look settled, so step() never sent it again.
+        self._angle = angle
 
     def get_angle(self):
         """Where the servo is now (lags the target while moving)."""

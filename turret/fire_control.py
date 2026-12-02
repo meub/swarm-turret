@@ -24,6 +24,10 @@ class FireControl:
         self._lock = threading.Lock()
         self._armed = False
         self._sentry = False
+        # Which client armed it and which switched sentry on (only meaningful
+        # while that switch is on; each arm / set_sentry overwrites its own)
+        self._armed_by: str | None = None
+        self._sentry_by: str | None = None
         self._rounds = MAGAZINE_SIZE
         self._shots = 0
         self._last_human = clock()
@@ -33,19 +37,40 @@ class FireControl:
         with self._lock:
             self._last_human = self._clock()
 
-    def arm(self, on: bool) -> None:
+    def arm(self, on: bool, by: str | None = None) -> None:
+        """by names the client arming it; see client_left()."""
         with self._lock:
             self._armed = on
+            self._armed_by = by
             self._last_human = self._clock()
             if not on:
                 self._sentry = False  # sentry can't outlive the arm switch
 
-    def set_sentry(self, on: bool) -> bool:
+    def set_sentry(self, on: bool, by: str | None = None) -> bool:
         """Sentry needs the turret armed. Returns the resulting state."""
         with self._lock:
             self._sentry = on and self._armed
+            self._sentry_by = by
             self._last_human = self._clock()
             return self._sentry
+
+    def client_left(self, who: str) -> bool:
+        """A client disconnected: what it switched on lapses with its link.
+
+        Disarms if it armed the turret; turns sentry off if it switched sentry
+        on. True if anything changed. Waiting for the last client to leave let
+        a phone that dropped off WiFi leave the turret armed (sentry and all)
+        for the whole ARM_TIMEOUT whenever a tab sat open on another machine.
+        """
+        with self._lock:
+            if self._armed and self._armed_by == who:
+                self._armed = False
+                self._sentry = False
+                return True
+            if self._sentry and self._sentry_by == who:
+                self._sentry = False
+                return True
+            return False
 
     def expire(self) -> bool:
         """Disarm if armed and idle past ARM_TIMEOUT. True if this call disarmed it."""

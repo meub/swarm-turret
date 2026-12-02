@@ -1,6 +1,8 @@
+import logging
 import os
 import secrets
 import signal
+import socket
 import threading
 import time
 
@@ -8,18 +10,24 @@ from flask import Flask, render_template, Response, request
 from flask_socketio import SocketIO, emit
 
 from config import (
-    DEV_MODE, SERVER_HOST, SERVER_PORT, TELEMETRY_HZ,
+    DEV_MODE, SERVER_HOST, SERVER_PORT, TELEMETRY_HZ, LOG_LEVEL, STREAM_SEND_BUFFER,
     TRIGGER_FIRE_DURATION, TRIGGER_DEBOUNCE,
 )
 from turret.controller import TurretController
 from turret.fire_control import FireControl, CYCLING, SAFE
 from turret.boresight import Boresight
+from host_guard import HostGuard
 from camera.capture import Camera
 from camera.virtual import VirtualPanTiltCamera
 from tracking.tracker import Tracker
 from tracking.sentry import Sentry
 
 STATUS_REFRESH = 5.0  # s between status rebroadcasts while armed, so every client's disarm countdown stays right
+
+# The root logger stays at INFO (Werkzeug's request lines); LOG_LEVEL only moves
+# the turret's own loggers, so DEBUG doesn't bring every library's chatter along
+logging.basicConfig(level=logging.INFO, format='%(message)s')
+logging.getLogger('swarm').setLevel(LOG_LEVEL)
 
 app = Flask(__name__)
 # Nothing secret rides on the session today; a random per-boot key beats a
@@ -33,6 +41,11 @@ app.config['SECRET_KEY'] = os.environ.get('SWARM_SECRET_KEY') or secrets.token_h
 # only notices at ping timeout. The defaults (25 s + 20 s) left an armed sentry
 # running ~45 s after its operator's link died; this makes it ~10 s.
 socketio = SocketIO(app, async_mode='threading', ping_interval=5, ping_timeout=5)
+# That same-origin check compares Origin with the request's own Host header, so
+# a page that rebinds its domain to this address passes it. Refuse unknown host
+# names outright. Outermost, so it covers the page, the camera stream and the
+# Socket.IO endpoint (which never reaches Flask's routing).
+app.wsgi_app = HostGuard(app.wsgi_app)
 
 # Init hardware
 turret = TurretController()
@@ -59,8 +72,19 @@ def publish_detections(payload: dict) -> None:
     socketio.emit('detections', payload, namespace='/control')
 
 
+def tracker_fault() -> None:
+    """Called from the tracker thread when its loop died of an error (it has
+    already marked itself stopped). Something is wrong, so go SAFE, and tell
+    every client it's back in manual."""
+    print("[Server] Tracker fault: tracking off, SAFE")
+    fire_control.arm(False)
+    sentry.reset()
+    broadcast_status()
+
+
 # Init tracker
-tracker = Tracker(camera, turret, on_update=publish_detections, boresight=boresight.point)
+tracker = Tracker(camera, turret, on_update=publish_detections, boresight=boresight.point,
+                  on_fault=tracker_fault)
 
 
 @app.route('/')
@@ -70,6 +94,12 @@ def index():
 
 @app.route('/video_feed')
 def video_feed():
+    # Keep the kernel's send buffer for this viewer small. The stream already
+    # skips to the newest frame when a viewer can't keep up, but every frame
+    # handed to the kernel is still delivered in order, however old it is by then.
+    sock = request.environ.get('werkzeug.socket')
+    if sock is not None and STREAM_SEND_BUFFER:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, STREAM_SEND_BUFFER)
     return Response(camera.generate_mjpeg(),
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
@@ -77,6 +107,7 @@ def video_feed():
 def status_payload() -> dict:
     return {
         'tracking': tracker.is_active(),
+        'camera': camera.is_live(),
         'boresight': list(boresight.point()),
         **fire_control.snapshot(),
     }
@@ -144,7 +175,7 @@ def handle_aim_at(message: dict) -> None:
 def handle_arm(message: dict) -> None:
     on = bool(message.get('armed'))
     print(f"[Server] {'ARMED' if on else 'SAFE'} by {request.sid}")
-    fire_control.arm(on)
+    fire_control.arm(on, by=request.sid)
     if not on:
         sentry.reset()
     broadcast_status()
@@ -159,7 +190,7 @@ def handle_reload() -> None:
 @socketio.on('sentry', namespace='/control')
 def handle_sentry(message: dict) -> None:
     # Sentry only makes sense while tracking; FireControl also requires armed
-    on = fire_control.set_sentry(bool(message.get('enabled')) and tracker.is_active())
+    on = fire_control.set_sentry(bool(message.get('enabled')) and tracker.is_active(), by=request.sid)
     sentry.reset()
     print(f"[Server] Sentry {'ON' if on else 'OFF'}")
     broadcast_status()
@@ -186,33 +217,41 @@ def handle_ping_check() -> bool:
 def telemetry_loop() -> None:
     """Broadcast where the turret is pointing, so every client's HUD and aim pad
     follow moves made by the tracker, click-to-aim, or another client. Also
-    runs the arm timeout."""
+    runs the arm timeout and reports the camera coming and going."""
     last = None
     last_status = 0.0
+    last_camera = None
     while True:
         socketio.sleep(1.0 / TELEMETRY_HZ)
         try:
-            last, last_status = _telemetry_tick(last, last_status)
+            last, last_status, last_camera = _telemetry_tick(last, last_status, last_camera)
         except Exception as e:
             # This loop runs the auto-safe timeout; it must not die quietly
             print(f"[Server] Telemetry loop error: {e}")
 
 
-def _telemetry_tick(last: dict | None, last_status: float) -> tuple[dict | None, float]:
-    """One telemetry pass: position broadcast, auto-safe timeout, status refresh."""
+def _telemetry_tick(last: dict | None, last_status: float,
+                    last_camera: bool | None) -> tuple[dict | None, float, bool]:
+    """One telemetry pass: position broadcast, auto-safe timeout, camera health, status refresh."""
     snap = turret.telemetry()
     if snap != last:
         socketio.emit('turret', snap, namespace='/control')
         last = snap
     now = time.monotonic()
+    live = camera.is_live()
     if fire_control.expire():
         print("[Server] Auto-disarmed after idle timeout")
         sentry.reset()
         broadcast_status()
+    elif live != last_camera:
+        # A browser keeps showing the last MJPEG frame when the stream stalls,
+        # so a dead camera looked live. Clients show "No signal" from this.
+        print(f"[Server] Camera {'live' if live else 'lost'}")
+        broadcast_status()
     elif fire_control.snapshot()['armed'] and now - last_status > STATUS_REFRESH:
         broadcast_status()
         last_status = now
-    return last, last_status
+    return last, last_status, live
 
 
 # Connected clients. When the last one leaves, nobody is watching the turret.
@@ -240,6 +279,13 @@ def handle_disconnect(*args) -> None:
         tracker.stop()
         fire_control.arm(False)
         sentry.reset()
+    elif fire_control.client_left(request.sid):
+        # Others are still connected, but the one who armed it (or switched
+        # sentry on) is gone, and a tab open elsewhere isn't supervision
+        what = 'sentry off' if fire_control.snapshot()['armed'] else 'SAFE'
+        print(f"[Server] {request.sid} left: {what}")
+        sentry.reset()
+        broadcast_status()
 
 
 @socketio.on('tracking', namespace='/control')

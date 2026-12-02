@@ -118,3 +118,31 @@ def test_check_enforces_timeout_without_the_telemetry_loop(fc: FireControl, cloc
     clock.t += ARM_TIMEOUT + 1
     assert fc.check() == SAFE            # no expire() call needed
     assert fc.snapshot()['armed'] is False
+
+
+def test_arming_client_leaving_makes_it_safe(fc: FireControl) -> None:
+    fc.arm(True, by='phone')
+    fc.set_sentry(True, by='phone')
+    assert fc.client_left('laptop') is False      # a bystander tab closing changes nothing
+    assert fc.snapshot()['armed'] is True
+    assert fc.client_left('phone') is True
+    snap = fc.snapshot()
+    assert snap['armed'] is False and snap['sentry'] is False
+    assert fc.client_left('phone') is False       # reports the transition once
+
+
+def test_sentry_lapses_with_the_client_that_switched_it_on(fc: FireControl) -> None:
+    fc.arm(True, by='laptop')
+    fc.set_sentry(True, by='phone')
+    assert fc.client_left('phone') is True
+    snap = fc.snapshot()
+    assert snap['armed'] is True and snap['sentry'] is False
+
+
+def test_a_past_armer_leaving_does_not_disarm_someone_elses_arm(fc: FireControl, clock: Clock) -> None:
+    fc.arm(True, by='phone')
+    clock.t += ARM_TIMEOUT + 1
+    assert fc.expire() is True
+    fc.arm(True, by='laptop')
+    assert fc.client_left('phone') is False
+    assert fc.snapshot()['armed'] is True

@@ -8,7 +8,7 @@ This is the web app for a 3D printed, websockets controlled Nerf turret with str
 
 ## Architecture
 
-A single Flask-SocketIO server (`app.py`) handles both video streaming and WebSocket control on port 5000. Hardware control uses threading instead of multiprocessing. An autonomous tracking mode uses OpenCV HOG+SVM person detection with a proportional control loop to follow targets.
+A single Flask-SocketIO server (`app.py`) handles both video streaming and WebSocket control on port 5000. Hardware control uses threading instead of multiprocessing. An autonomous tracking mode detects people with MobileNet-SSD through OpenCV and steers the turret to follow them.
 
 ```
 app.py              # Single server (video + control)
@@ -60,7 +60,7 @@ The included systemd service file auto-starts the turret on boot:
     sudo systemctl enable swarm-turret
     sudo systemctl start swarm-turret
 
-Check logs with `journalctl -u swarm-turret -f`.
+Check logs with `journalctl -u swarm-turret -f`. Set `SWARM_LOG=DEBUG` in the environment for per-frame tracker lines and motion loop timing.
 
 To deploy updates:
 
@@ -89,7 +89,7 @@ The page shows the camera with a HUD (pan/tilt readout, tracking state, detectio
 
 **Gamepad** (any browser-supported controller): left stick aims, A or right trigger fires, LB fine aim, B centers, Y toggles tracking.
 
-The fire button clicks when pressed (mute it with the speaker icon), buzzes on phones that support vibration, and gives a dull thud if pressed while the trigger is still recovering from the last shot. **Safety:** the turret starts every boot in **Safe**. Lift the striped cover over the fire button to arm it; Fire, Space, gamepad and sentry are all refused until then. It goes back to Safe after 5 minutes without input, when the last viewer closes the page, or with the **Safe** button.
+The fire button clicks when pressed (mute it with the speaker icon), buzzes on phones that support vibration, and gives a dull thud if pressed while the trigger is still recovering from the last shot. **Safety:** the turret starts every boot in **Safe**. Lift the striped cover over the fire button to arm it; Fire, Space, gamepad and sentry are all refused until then. It goes back to Safe after 5 minutes without input, when the device that armed it disconnects, when the last viewer closes the page, or with the **Safe** button. Sentry also switches off when the device that turned it on disconnects.
 
 **Magazine:** the counter under the fire button counts down per shot (set `MAGAZINE_SIZE` in `config.py` to your magazine). **Reload** or **R** refills it.
 
@@ -99,7 +99,7 @@ Every shot flashes the HUD, counts toward the shared shot counter, and adds a gu
 
 **Autonomous Tracking:**
 - Switch the mode to **Auto-track** (or press **T**)
-- Uses HOG person detection to track the largest detected target
+- Follows the largest person in view, and stays on them when others walk in
 - When no target is found, the turret scans back and forth looking for targets
 - While tracking, detections are bracketed on the video: the chosen target in red, with a dashed line from the reticle to the aim point, plus the tracker state (locked, searching, scanning) and detection time
 - Manual aiming is disabled while tracking is active (fire still works)
@@ -112,12 +112,12 @@ All settings are in `config.py`:
 - Servo pins, angle ranges, and inversion flags
 - Servo motion smoothing (max speed, acceleration)
 - Trigger timing (fire duration, debounce)
-- Camera settings (resolution, FPS, JPEG quality, stream FPS cap, field of view for click-to-aim)
+- Camera settings (resolution, FPS, JPEG quality, stream FPS cap and send buffer, field of view for click-to-aim and tracking)
 - Detector (SSD or HOG) and confidence
-- Tracking parameters (P-gain, dead zone, aim height, detection FPS)
+- Tracking parameters (smoothing, camera latency, dead zone, aim height, detection FPS)
 - Safety (arm timeout, magazine size), sentry timing, boresight limits
 - Scan/patrol settings (speed, Y angle)
-- Server host/port
+- Server host/port, and extra host names it answers to (`ALLOWED_HOSTS`). Open the page by IP address or `.local` name; any other DNS name gets a 403 until it's listed
 - Dev mode flag
 
 ## Status
@@ -132,5 +132,5 @@ All settings are in `config.py`:
 - Auto-start via systemd
 
 **Known Issues:**
-- Tracking gain was tuned for the slower HOG detector and may need retuning for SSD
+- The tracking loop was retuned in simulation only. `TRACKING_LATENCY` (camera plus servo lag, 0.15 s) is a guess: raise it if the turret overshoots a person who stops, and lower `TRACKING_SMOOTHING` if it is slow to arrive
 - Sentry and boresight are new and untested on hardware

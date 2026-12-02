@@ -55,6 +55,8 @@ var magazineSize = 0;
 var boresightPt = [0.5, 0.5];
 var calibrating = false;
 var disarmAt = null;         // performance.now() deadline of the auto-safe timer
+var cameraLive = true;       // server-owned ('status'): frames are arriving from the camera
+var videoFailed = false;     // the <img> request itself errored
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function now() { return performance.now(); }
@@ -74,10 +76,12 @@ socket.on('connect', function () {
         // The MJPEG stream dies with the server; restart it
         video.src = '/video_feed?t=' + Date.now();
     }
+    updateSignal();
 });
 socket.on('disconnect', function () {
     everDisconnected = true;
     setLink('bad', 'Offline');
+    updateSignal();
 });
 
 setInterval(function () {
@@ -95,11 +99,21 @@ setInterval(function () {
 (function watchVideoSize() {
     if (video.naturalWidth > 0) {
         stage.style.aspectRatio = video.naturalWidth + ' / ' + video.naturalHeight;
-        stage.classList.remove('no-signal');
+        videoFailed = false;
+        updateSignal();
     }
     setTimeout(watchVideoSize, 1000);
 })();
-video.addEventListener('error', function () { stage.classList.add('no-signal'); });
+video.addEventListener('error', function () { videoFailed = true; updateSignal(); });
+
+// The browser keeps showing the last MJPEG frame when the stream stalls, so a
+// dead camera or a dropped link looked live. The server says whether frames are
+// arriving; a lost link counts too (not before the first connect, or every page
+// load would flash "No signal").
+function updateSignal() {
+    var linkLost = everDisconnected && !socket.connected;
+    stage.classList.toggle('no-signal', videoFailed || !cameraLive || linkLost);
+}
 
 function sizeOverlay() {
     var dpr = window.devicePixelRatio || 1;
@@ -167,6 +181,8 @@ socket.on('status', function (s) {
         ? 'Following the person in view. Fire still works.'
         : 'Click the video to aim there.';
     if (!tracking) clearDetections();
+    cameraLive = s.camera;
+    updateSignal();
 
     // Arm switch
     armed = s.armed;
